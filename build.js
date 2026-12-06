@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 const read = p => fs.readFileSync(path.join(__dirname, 'src', p), 'utf8');
-const JS = ['calc.js', 'app/core.js', 'app/views.js', 'app/components.js', 'app/chart.js', 'app/main.js'];
+const JS = ['calc.js', 'app/core.js', 'app/views.js', 'app/components.js', 'app/chart.js', 'app/wifi.js', 'app/main.js'];
 const text = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 /* The page around one seed. The seed names the app as well as filling it: its

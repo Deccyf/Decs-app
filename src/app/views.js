@@ -441,6 +441,28 @@ const VIEWS = {
     h += `<div class="card"><h2>Goals</h2><div class="field"><textarea data-set="goals" rows="3" aria-label="Goals">${esc(S.goals || '')}</textarea></div></div>`;
     h += `<div class="card"><h2>Log</h2>${years.map(y => { const list = S.games.filter(x => ((x.date || '').slice(0, 4) || 'undated') === y).sort((a, b) => (b.date || '').localeCompare(a.date || '')); return `<div class="yearhead">${esc(y)} · ${list.length}</div>${list.map(x => `<div class="row"><div class="l"><b>${esc(x.game)}</b><small>${x.date ? esc(C.fmtD(x.date)) : 'no date'}${x.notes ? ' · ' + esc(x.notes) : ''}</small></div><button class="del" data-act="delGame" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.game)}">×</button></div>`).join('')}`; }).join('') || '<div class="empty">Nothing logged yet.</div>'}</div>`;
     return { title: 'Games', sub: g.last ? 'last: ' + g.last.game : '', html: h };
+  },
+
+  wifi() {
+    const tests = S.wifi.tests, target = wifiTarget(), rooms = wifiRooms(tests);
+    const live = wifiRun.busy ? (ui.wifi.live || { phase: 'ping' }) : null;
+    const last = !live && ui.wifi.last ? tests.find(x => x.id === ui.wifi.last) : null;
+    let h = '';
+    if (navigator.connection && navigator.connection.type === 'cellular')
+      h += `<div class="banner"><b>You're on mobile data.</b> Connect to your Wi-Fi first: this checks the Wi-Fi, and a test on a fast line can use a couple of hundred MB.</div>`;
+    h += `<div class="card"><h2>Test this spot</h2><p class="meta">Stand where you want to check, say where you are, and tap Test speed. It takes about 20 seconds.</p>
+      <div class="field mt10"><label for="w_room">Where are you?</label><input type="text" id="w_room" list="w_rooms" placeholder="e.g. Basement sofa" autocomplete="off" value="${esc(ui.wifi.room)}"${live ? ' disabled' : ''}></div>
+      <datalist id="w_rooms">${rooms.map(r => `<option value="${esc(r.room)}"></option>`).join('')}</datalist>
+      <div class="btnrow"><button class="btn ${live ? 'ghost' : 'teal'}" data-act="wifiTest">${live ? 'Stop' : 'Test speed'}</button></div>
+      <div id="w_live" aria-live="polite">${live ? wifiLiveHtml(live, target) : ''}</div>
+      ${ui.wifi.err ? `<div class="banner bad mt10">${esc(ui.wifi.err)}</div>` : ''}${last ? wifiResultHtml(last, target) : ''}</div>`;
+    h += `<div class="card"><h2>Around the house<span class="hint">latest in each spot</span></h2>${rooms.length ? rooms.map(r => `<div class="row wroom"><div class="l"><b>${esc(r.room)}</b><small>${r.n === 1 ? '1 test' : r.n + ' tests'} · last ${esc(wifiWhen(r.last.at))}${r.n > 1 ? ` · best ${mbps(r.best)}` : ''}</small>${bar(Math.min(1, (r.last.down || 0) / (target * 1.5)), r.last.down !== null && r.last.down >= target ? 'teal' : 'amber')}</div>
+      <div class="wval num"><b>${mbps(r.last.down)}</b><small>Mbps</small></div><button class="btn ghost sm" data-act="wifiRoom" data-room="${esc(r.room)}"${live ? ' disabled' : ''} aria-label="Test ${esc(r.room)} again">Retest</button></div>`).join('')
+      : '<div class="empty">No spots tested yet. Start where the Wi-Fi feels slowest.</div>'}</div>`;
+    if (tests.length) h += `<div class="card"><h2>Every test</h2>${tests.map(t => `<div class="row"><div class="l"><b>${esc(t.room)}</b><small>${esc(wifiWhen(t.at))} · ${mbps(t.down)} down · ${mbps(t.up)} up · ping ${t.ping === null ? '–' : t.ping + ' ms'}</small></div><button class="del" data-act="delWifi" data-id="${esc(t.id)}" aria-label="Remove the ${esc(t.room)} test">×</button></div>`).join('')}</div>`;
+    h += `<div class="card"><h2>Target</h2><div class="grid2">${field('Aiming for at least (Mbps)', inp('wifi.target', S.wifi.target))}</div>
+      <p class="meta mt10">Tests use Cloudflare's speed test servers, about 8 seconds down and 6 up, so on a fast line each one uses a couple of hundred MB.</p></div>`;
+    return { title: 'Wi-Fi', sub: rooms.length ? `${rooms.length} spot${rooms.length === 1 ? '' : 's'} tested` : 'speed around the house', html: h };
   }
 };
 const CATS = ['Housing', 'Utilities', 'Insurance', 'Transport', 'Phone', 'Subscriptions', 'Health & Fitness', 'Debt & Finance', 'Other'];

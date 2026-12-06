@@ -72,7 +72,7 @@ const skip = { skip: chromium ? false : 'playwright not installed' };
 
 test('every tab renders in both themes without errors', skip, async t => {
   const page = await open(t);
-  for (const tab of ['home', 'pay', 'money', 'lists', 'games']) {
+  for (const tab of ['home', 'pay', 'money', 'lists', 'wifi', 'games']) {
     await page.click(`.tabs button[data-tab="${tab}"]`);
     await page.waitForTimeout(150);
     assert.ok(await page.$('#view .card'), `${tab} drew a card`);
@@ -127,7 +127,7 @@ test('a negative balance can be entered without a minus key', skip, async t => {
 test('a half-empty backup does not white-screen', skip, async t => {
   const page = await open(t, { data: { pay: {}, money: {} } });
   assert.ok((await page.$$('#view .card')).length > 0, 'home still renders');
-  for (const tab of ['pay', 'money', 'lists', 'games']) {
+  for (const tab of ['pay', 'money', 'lists', 'wifi', 'games']) {
     await page.click(`.tabs button[data-tab="${tab}"]`);
     await page.waitForTimeout(150);
     assert.ok((await page.$$('#view .card, #view .empty')).length > 0, `${tab} survived`);
@@ -2094,7 +2094,7 @@ test('a damaged backup is put right on the way in, and every screen still draws'
   data.games = [{ id: 7, game: 64, date: '2026-08-14', notes: {} }];
   const page = await open(t, { data });
   const bad = /NaN|undefined|\[object|Infinity|∞|Something broke/;
-  for (const tab of ['home', 'pay', 'money', 'lists', 'games']) {
+  for (const tab of ['home', 'pay', 'money', 'lists', 'wifi', 'games']) {
     await page.click(`.tabs button[data-tab="${tab}"]`); await page.waitForTimeout(150);
     for (const sec of tab === 'money' ? ['now', 'bills', 'saving', 'history'] : [null]) {
       if (sec) { await page.click(`[data-act="moneyTab"][data-v="${sec}"]`); await page.waitForTimeout(150); }
@@ -2296,4 +2296,80 @@ test('a tick stays with the month it was for when the price is split', skip, asy
   assert.deepEqual(energy[1].gone, { '2026-09': '2026-09-09' }, 'this month\'s tick goes with the new price');
   await page.click('[data-act="moneyTab"][data-v="now"]'); await page.waitForTimeout(300);
   assert.match(await page.$eval('.ledger.ticks .lrow', e => e.textContent.replace(/\s+/g, ' ')), /Energy\s*Utilities\s*gone already\s*-£110\.00/);
+});
+
+
+/* ---------- the Wi-Fi check ----------
+   Cloudflare's speed test is answered from here: a download of any size comes
+   back as up to 1 MB of zeros, and an upload is simply taken. The run is
+   shortened to about two seconds. */
+async function fakeSpeedServer(page) {
+  await page.route('https://speed.cloudflare.com/**', route => {
+    const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const u = new URL(route.request().url());
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    if (u.pathname === '/__down') return route.fulfill({ status: 200, headers: h, body: Buffer.alloc(Math.min(+u.searchParams.get('bytes') || 0, 1e6)) });
+    return route.fulfill({ status: 200, headers: h, body: 'ok' });
+  });
+  await page.evaluate(() => { SPEEDTEST.downMs = 900; SPEEDTEST.upMs = 600; SPEEDTEST.rampMs = 200; });
+}
+const wifiIdle = (page, n) => page.waitForFunction(n => S.wifi.tests.length === n && !wifiRun.busy, n, { timeout: 15000 });
+
+test('the Wi-Fi check tests a spot, saves it and compares the spots', skip, async t => {
+  const page = await open(t, { tab: 'wifi' });
+  await fakeSpeedServer(page);
+  assert.match(await page.$eval('#view', e => e.textContent), /No spots tested yet/);
+  await page.click('[data-act="wifiTest"]'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Say where you are first/, 'a test needs a spot');
+  assert.equal((await stored(page)).wifi.tests.length, 0);
+  await page.fill('#w_room', 'Basement sofa');
+  await page.click('[data-act="wifiTest"]'); await page.waitForTimeout(150);
+  assert.equal(await page.$eval('[data-act="wifiTest"]', e => e.textContent), 'Stop', 'the button stops a test while it runs');
+  await wifiIdle(page, 1); await page.waitForTimeout(250);
+  const first = (await stored(page)).wifi.tests[0];
+  assert.equal(first.room, 'Basement sofa');
+  assert.match(first.at, /^2026-09-09 \d\d:\d\d$/);
+  assert.ok(first.down > 0 && first.up > 0 && first.ping >= 0, 'all three measured');
+  assert.match(await page.$eval('#view .tiles', e => e.textContent), /Download[\s\S]*Mbps[\s\S]*Upload/);
+  // a second spot by Enter, then the first again from its row
+  await page.fill('#w_room', 'Kitchen'); await page.press('#w_room', 'Enter');
+  await wifiIdle(page, 2);
+  await page.click('.wroom [data-act="wifiRoom"][data-room="Basement sofa"]');
+  await wifiIdle(page, 3); await page.waitForTimeout(250);
+  assert.deepEqual((await page.$$eval('.wroom .l b', bs => bs.map(b => b.textContent))).sort(), ['Basement sofa', 'Kitchen']);
+  assert.ok((await page.$$eval('.wroom small', s => s.map(x => x.textContent))).some(x => /^2 tests · last today \d\d:\d\d · best /.test(x)), 'the spot tested twice says so');
+  assert.equal(await page.$eval('#w_room', e => e.value), 'Basement sofa', 'the box keeps the spot just tested');
+  assert.match(await page.$eval('#sub', e => e.textContent), /2 spots tested/);
+  // removing one, and undoing that
+  await page.click('[data-act="delWifi"] >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).wifi.tests.length, 2);
+  await page.click('#toast button[data-act="undo"]'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).wifi.tests.length, 3);
+});
+
+test('a Wi-Fi test can be stopped, and saves nothing', skip, async t => {
+  const page = await open(t, { tab: 'wifi' });
+  await fakeSpeedServer(page);
+  await page.evaluate(() => { SPEEDTEST.downMs = 4000; });
+  await page.fill('#w_room', 'Loft');
+  await page.click('[data-act="wifiTest"]'); await page.waitForTimeout(700);
+  await page.click('[data-act="wifiTest"]');
+  await page.waitForFunction(() => !wifiRun.busy, null, { timeout: 8000 }); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Test stopped/);
+  assert.equal((await stored(page)).wifi.tests.length, 0);
+  assert.equal(await page.$('#view .banner.bad'), null, 'stopping is not an error');
+});
+
+test('Wi-Fi tests from a damaged file are put right or dropped', skip, async t => {
+  const data = JSON.parse(JSON.stringify(SAMPLE));
+  data.wifi = { target: 'fast', tests: [null, 'x', { at: 'last week', room: 'Hall', down: 50 },
+    { id: 7, at: '2026-09-01 18:30', room: 12, down: 'lots', up: 40, ping: -3 },
+    { at: '2026-09-08 20:00', room: '  ', down: 210.5, up: 35, ping: 18 }] };
+  const page = await open(t, { data, tab: 'wifi' });
+  const w = await page.evaluate(() => S.wifi);
+  assert.equal(w.target, 200);
+  assert.deepEqual(w.tests.map(x => [x.at, x.room, x.down, x.up, x.ping, typeof x.id]),
+    [['2026-09-08 20:00', 'Somewhere', 210.5, 35, 18, 'string'], ['2026-09-01 18:30', '12', null, 40, null, 'string']]);
+  assert.doesNotMatch(await page.$eval('#view', e => e.textContent), /NaN|undefined|null/);
 });

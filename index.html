@@ -404,6 +404,17 @@ canvas{display:block}
 .tr{text-align:right}
 .mt2{margin-top:2px}.mt4{margin-top:4px}.mt10{margin-top:10px}.mt12{margin-top:12px}.mt14{margin-top:14px}
 .mb4{margin-bottom:4px}.mt8{margin-top:8px}
+
+/* Wi-Fi check */
+.wlive{margin-top:14px}
+.wphase{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.wbig{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:4px 0 10px;color:var(--ink)}
+.wbig small,.tile .val small{font-size:14px;font-weight:700;letter-spacing:0;opacity:.75}
+.wlive .meta{margin-top:8px}
+.wroom .l .bar{margin-top:7px}
+.wval{text-align:right;flex:none}
+.wval b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.wval small{font-size:11px;color:var(--muted);font-weight:700}
 .lead{margin:6px 0 10px}
 .searchbox{margin:12px 0 4px}
 .btnrow.end{margin:0;justify-content:flex-end}
@@ -1578,13 +1589,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 let S, storageOK = true, tab = 'home', theme = 'auto';
 const ui = { payday: null, openYears: {}, showAllMonths: false, editBills: false, editDebts: false, editFixed: false,
   editJobs: false, editGoals: false, moneyTab: 'now', showFlowOpts: false, flowPeriods: 4, set: 'Base Set', search: '', open: {},
-  game: { name: '', date: null, notes: '' } };
+  game: { name: '', date: null, notes: '' }, wifi: { room: '', live: null, last: null, err: '' } };
 
 const TABS = [
   { k: 'home', l: 'Home', d: 'M3 10.6 12 3.4l9 7.2M5.6 9.4V20a1 1 0 0 0 1 1h10.8a1 1 0 0 0 1-1V9.4' },
   { k: 'pay', l: 'Pay', d: 'M3 8a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M3 8v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1M3 8h14M21 10v6h-3.5a3 3 0 0 1 0-6H21Z' },
   { k: 'money', l: 'Money', d: 'M3 20h18M7 20v-5.5M12 20V8M17 20v-9' },
   { k: 'lists', l: 'Lists', d: 'M10 6.5h10M10 12h10M10 17.5h10M3.5 6.3l1.2 1.2 2.3-2.4M3.5 11.8l1.2 1.2 2.3-2.4M3.5 17.3l1.2 1.2 2.3-2.4' },
+  { k: 'wifi', l: 'Wi-Fi', d: 'M2.5 9a14 14 0 0 1 19 0M5.6 12.4a9.6 9.6 0 0 1 12.8 0M8.8 15.8a5 5 0 0 1 6.4 0M12 19.4h.01' },
   { k: 'games', l: 'Games', d: 'M7.5 12h3.2M9.1 10.4v3.2M15.4 11.3h.01M17.9 13.2h.01M8.6 6.2h6.8a5.4 5.4 0 0 1 5.3 6.4l-.8 4.1a2.9 2.9 0 0 1-5 1.5l-.9-1a2 2 0 0 0-1.5-.7h-1a2 2 0 0 0-1.5.7l-.9 1a2.9 2.9 0 0 1-5-1.5l-.8-4.1a5.4 5.4 0 0 1 5.3-6.4Z' }
 ];
 const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -1900,6 +1912,16 @@ function normalize() {
   S.classic.forEach(c => text(c, 'set', 'no', 'card', 'grade'));
   S.mega.forEach(c => text(c, 'no', 'card', 'grade'));
   S.psm.forEach(p => { text(p, 'titles'); if (!blankish(p.released) && !C.isMonth(p.released)) p.released = null; });
+  /* Wi-Fi checks: each a spot and a time, with the speeds measured there. One
+     whose time cannot be read is dropped, since the list is ordered by it. */
+  obj(S, 'wifi'); arr(S.wifi, 'tests');
+  S.wifi.tests = S.wifi.tests.filter(x => isObj(x) && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(x.at) && C.isDate(x.at.slice(0, 10)));
+  S.wifi.tests.forEach(x => {
+    ident(x); text(x, 'room'); if (blankish(x.room) || !String(x.room).trim()) x.room = 'Somewhere';
+    ['down', 'up', 'ping'].forEach(k => { const v = x[k]; x[k] = typeof v === 'number' && isFinite(v) && v >= 0 ? v : null; });
+  });
+  S.wifi.tests.sort((a, b) => b.at.localeCompare(a.at));
+  if (!(typeof S.wifi.target === 'number' && isFinite(S.wifi.target) && S.wifi.target > 0)) S.wifi.target = 200;
 }
 function setPath(o, p, v) {
   const ks = p.split('.'); const last = ks.pop();
@@ -2652,6 +2674,28 @@ const VIEWS = {
     h += `<div class="card"><h2>Goals</h2><div class="field"><textarea data-set="goals" rows="3" aria-label="Goals">${esc(S.goals || '')}</textarea></div></div>`;
     h += `<div class="card"><h2>Log</h2>${years.map(y => { const list = S.games.filter(x => ((x.date || '').slice(0, 4) || 'undated') === y).sort((a, b) => (b.date || '').localeCompare(a.date || '')); return `<div class="yearhead">${esc(y)} · ${list.length}</div>${list.map(x => `<div class="row"><div class="l"><b>${esc(x.game)}</b><small>${x.date ? esc(C.fmtD(x.date)) : 'no date'}${x.notes ? ' · ' + esc(x.notes) : ''}</small></div><button class="del" data-act="delGame" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.game)}">×</button></div>`).join('')}`; }).join('') || '<div class="empty">Nothing logged yet.</div>'}</div>`;
     return { title: 'Games', sub: g.last ? 'last: ' + g.last.game : '', html: h };
+  },
+
+  wifi() {
+    const tests = S.wifi.tests, target = wifiTarget(), rooms = wifiRooms(tests);
+    const live = wifiRun.busy ? (ui.wifi.live || { phase: 'ping' }) : null;
+    const last = !live && ui.wifi.last ? tests.find(x => x.id === ui.wifi.last) : null;
+    let h = '';
+    if (navigator.connection && navigator.connection.type === 'cellular')
+      h += `<div class="banner"><b>You're on mobile data.</b> Connect to your Wi-Fi first: this checks the Wi-Fi, and a test on a fast line can use a couple of hundred MB.</div>`;
+    h += `<div class="card"><h2>Test this spot</h2><p class="meta">Stand where you want to check, say where you are, and tap Test speed. It takes about 20 seconds.</p>
+      <div class="field mt10"><label for="w_room">Where are you?</label><input type="text" id="w_room" list="w_rooms" placeholder="e.g. Basement sofa" autocomplete="off" value="${esc(ui.wifi.room)}"${live ? ' disabled' : ''}></div>
+      <datalist id="w_rooms">${rooms.map(r => `<option value="${esc(r.room)}"></option>`).join('')}</datalist>
+      <div class="btnrow"><button class="btn ${live ? 'ghost' : 'teal'}" data-act="wifiTest">${live ? 'Stop' : 'Test speed'}</button></div>
+      <div id="w_live" aria-live="polite">${live ? wifiLiveHtml(live, target) : ''}</div>
+      ${ui.wifi.err ? `<div class="banner bad mt10">${esc(ui.wifi.err)}</div>` : ''}${last ? wifiResultHtml(last, target) : ''}</div>`;
+    h += `<div class="card"><h2>Around the house<span class="hint">latest in each spot</span></h2>${rooms.length ? rooms.map(r => `<div class="row wroom"><div class="l"><b>${esc(r.room)}</b><small>${r.n === 1 ? '1 test' : r.n + ' tests'} · last ${esc(wifiWhen(r.last.at))}${r.n > 1 ? ` · best ${mbps(r.best)}` : ''}</small>${bar(Math.min(1, (r.last.down || 0) / (target * 1.5)), r.last.down !== null && r.last.down >= target ? 'teal' : 'amber')}</div>
+      <div class="wval num"><b>${mbps(r.last.down)}</b><small>Mbps</small></div><button class="btn ghost sm" data-act="wifiRoom" data-room="${esc(r.room)}"${live ? ' disabled' : ''} aria-label="Test ${esc(r.room)} again">Retest</button></div>`).join('')
+      : '<div class="empty">No spots tested yet. Start where the Wi-Fi feels slowest.</div>'}</div>`;
+    if (tests.length) h += `<div class="card"><h2>Every test</h2>${tests.map(t => `<div class="row"><div class="l"><b>${esc(t.room)}</b><small>${esc(wifiWhen(t.at))} · ${mbps(t.down)} down · ${mbps(t.up)} up · ping ${t.ping === null ? '–' : t.ping + ' ms'}</small></div><button class="del" data-act="delWifi" data-id="${esc(t.id)}" aria-label="Remove the ${esc(t.room)} test">×</button></div>`).join('')}</div>`;
+    h += `<div class="card"><h2>Target</h2><div class="grid2">${field('Aiming for at least (Mbps)', inp('wifi.target', S.wifi.target))}</div>
+      <p class="meta mt10">Tests use Cloudflare's speed test servers, about 8 seconds down and 6 up, so on a fast line each one uses a couple of hundred MB.</p></div>`;
+    return { title: 'Wi-Fi', sub: rooms.length ? `${rooms.length} spot${rooms.length === 1 ? '' : 's'} tested` : 'speed around the house', html: h };
   }
 };
 const CATS = ['Housing', 'Utilities', 'Insurance', 'Transport', 'Phone', 'Subscriptions', 'Health & Fitness', 'Debt & Finance', 'Other'];
@@ -3024,6 +3068,145 @@ function drawChart() {
   });
 }
 
+
+/* ---------- Wi-Fi speed check ----------
+   A tap-to-test check for walking round the house with the phone: ping, then
+   download and upload against Cloudflare's speed test servers, which answer a
+   page from any address. Each result is saved against the spot it was taken
+   in, so the house can be compared room by room — which is what placing mesh
+   units comes down to.
+
+   Download is counted as it arrives, over four connections for a fixed time,
+   and the first second is left out while the connections get up to speed.
+   Upload is counted as each piece finishes, since a page sees no progress on
+   what it sends. SPEEDTEST is a plain object so the browser tests can shorten
+   the run. */
+const SPEEDTEST = { host: 'https://speed.cloudflare.com', streams: 4, downMs: 8000, upMs: 6000, rampMs: 1000 };
+const wifiRun = { busy: false, stop: false, ctl: null };
+
+function timedRun(ms, ramp, worker, onLive) {
+  const ctl = new AbortController(); wifiRun.ctl = ctl;
+  const t0 = performance.now();
+  let bytes = 0, base = 0, baseT = ramp > 0 ? 0 : 1e-9, over = false;
+  const count = n => { bytes += n; };
+  const tick = setInterval(() => {
+    const el = performance.now() - t0;
+    if (!baseT && el >= ramp) { base = bytes; baseT = el; }
+    if (baseT && el > baseT + 100) onLive((bytes - base) * 8 / ((el - baseT) / 1000) / 1e6);
+    if (el >= ms) { over = true; ctl.abort(); }
+  }, 150);
+  const one = () => worker(count, () => over, ctl.signal).catch(e => { if (!over) throw e; });
+  return Promise.all(Array.from({ length: SPEEDTEST.streams }, one)).then(() => {
+    const el = Math.min(performance.now() - t0, ms);
+    if (!baseT || el - baseT < 50) { base = 0; baseT = 1e-9; }
+    return Math.max(0, (bytes - base) * 8 / ((el - baseT) / 1000) / 1e6);
+  }, e => { throw e; }).finally(() => clearInterval(tick));
+}
+
+async function measureSpeed(onStep) {
+  const H = SPEEDTEST.host;
+  const check = r => { if (!r.ok) throw new Error(`The speed test server answered ${r.status}`); return r; };
+  // ping: small requests over one warm connection; the first one sets it up and is left out
+  onStep({ phase: 'ping' });
+  const pings = [];
+  for (let i = 0; i < 6; i++) {
+    if (wifiRun.stop) throw new Error('stopped');
+    const t = performance.now();
+    const r = check(await fetch(`${H}/__down?bytes=0`, { cache: 'no-store' }));
+    await r.arrayBuffer();
+    if (i) pings.push(performance.now() - t);
+  }
+  pings.sort((a, b) => a - b);
+  const ping = pings[pings.length >> 1];
+  if (wifiRun.stop) throw new Error('stopped');
+
+  const down = await timedRun(SPEEDTEST.downMs, SPEEDTEST.rampMs, async (count, over, signal) => {
+    while (!over()) {
+      const r = check(await fetch(`${H}/__down?bytes=25000000`, { cache: 'no-store', signal }));
+      const rd = r.body.getReader();
+      for (;;) { const { done, value } = await rd.read(); if (done) break; count(value.length); }
+    }
+  }, mbps => onStep({ phase: 'download', mbps, ping }));
+  if (wifiRun.stop) throw new Error('stopped');
+
+  // size the upload pieces from one small one, so each takes a second or so
+  const fill = n => { const b = new Uint8Array(n); for (let o = 0; o < n; o += 65536) crypto.getRandomValues(b.subarray(o, Math.min(n, o + 65536))); return b; };
+  const probe = fill(262144), tp = performance.now();
+  await check(await fetch(`${H}/__up`, { method: 'POST', body: probe, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store' })).arrayBuffer();
+  const bps = probe.length / Math.max(0.01, (performance.now() - tp) / 1000);
+  const piece = fill(Math.round(Math.min(8e6, Math.max(262144, bps / SPEEDTEST.streams))));
+  const up = await timedRun(SPEEDTEST.upMs, 0, async (count, over, signal) => {
+    while (!over()) {
+      await check(await fetch(`${H}/__up`, { method: 'POST', body: piece, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal })).arrayBuffer();
+      count(piece.length);
+    }
+  }, mbps => onStep({ phase: 'upload', mbps, down, ping }));
+  const r1 = v => Math.round(v * 10) / 10;
+  return { down: r1(down), up: r1(up), ping: Math.round(ping) };
+}
+
+async function runWifiTest(room) {
+  if (wifiRun.busy) { wifiRun.stop = true; if (wifiRun.ctl) wifiRun.ctl.abort(); return; }   // the button reads Stop while it runs
+  const box = $('#w_room');
+  room = String(room || (box && box.value) || ui.wifi.room || '').trim();
+  if (!room) { toast('Say where you are first, such as Basement sofa'); if (box) box.focus(); return; }
+  ui.wifi.room = room; ui.wifi.err = ''; ui.wifi.last = null; ui.wifi.live = { phase: 'ping' };
+  wifiRun.busy = true; wifiRun.stop = false;
+  render();
+  try {
+    const r = await measureSpeed(step => { ui.wifi.live = step; paintWifiLive(); });
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const t = { id: uid(), room, at: `${C.today()} ${z(d.getHours())}:${z(d.getMinutes())}`, down: r.down, up: r.up, ping: r.ping };
+    S.wifi.tests.unshift(t);
+    ui.wifi.last = t.id; ui.wifi.live = null; wifiRun.busy = false;
+    commit(`a speed test in ${room}`);
+  } catch (e) {
+    const stopped = wifiRun.stop;
+    wifiRun.busy = false; wifiRun.stop = false; ui.wifi.live = null;
+    ui.wifi.err = stopped ? '' : navigator.onLine === false
+      ? "This phone is offline. Connect to the Wi-Fi and try again."
+      : "Couldn't finish the test. Check the phone is connected, then try again.";
+    render();
+    if (stopped) toast('Test stopped');
+  }
+}
+
+/* ---- what the Wi-Fi screen draws ---- */
+const mbps = v => v === null || v === undefined || !isFinite(v) ? '–' : v >= 100 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1);
+const wifiTarget = () => C.num(S.wifi.target) > 0 ? C.num(S.wifi.target) : 200;
+function wifiWhen(at) {
+  const day = at.slice(0, 10), time = at.slice(11, 16), tod = C.today();
+  if (day === tod) return `today ${time}`;
+  if (day === C.addDays(tod, -1)) return `yesterday ${time}`;
+  return `${C.fmtDM(day)} ${time}`;
+}
+function wifiRooms(tests) {
+  const m = new Map();
+  for (const t of tests) {                                    // newest first, so the first seen is the latest
+    const k = t.room.trim().toLowerCase();
+    let r = m.get(k);
+    if (!r) m.set(k, r = { room: t.room, last: t, n: 0, best: null });
+    r.n++;
+    if (t.down !== null && (r.best === null || t.down > r.best)) r.best = t.down;
+  }
+  return [...m.values()].sort((a, b) => (b.last.down || 0) - (a.last.down || 0));
+}
+function wifiLiveHtml(s, target) {
+  const label = { ping: 'Checking the connection…', download: 'Download', upload: 'Upload' }[s.phase] || '';
+  const v = s.mbps;
+  const sofar = s.phase === 'upload' && s.down != null ? `<span class="meta">Download ${mbps(s.down)} Mbps</span>` : '';
+  return `<div class="wlive"><div class="wphase">${label}</div><div class="wbig num">${v == null ? '…' : mbps(v)}<small> Mbps</small></div>
+    ${bar(v == null ? 0 : Math.min(1, v / (target * 1.5)), s.phase === 'upload' ? 'amber' : 'teal')}${sofar}</div>`;
+}
+function paintWifiLive() {
+  const el = document.getElementById('w_live');
+  if (el && ui.wifi.live) el.innerHTML = wifiLiveHtml(ui.wifi.live, wifiTarget());
+}
+function wifiResultHtml(t, target) {
+  const ok = t.down !== null && t.down >= target;
+  return `<div class="tiles">${tile(ok ? 'teal' : 'amber', 'Download', `${mbps(t.down)}<small> Mbps</small>`, ok ? `at or above ${target}` : `under the ${target} target`)}${tile('navy', 'Upload', `${mbps(t.up)}<small> Mbps</small>`, `ping ${t.ping === null ? '–' : t.ping + ' ms'}`)}</div>
+    <p class="meta mt8">Saved for <b>${esc(t.room)}</b>. Move somewhere else and test again to compare.</p>`;
+}
 /* ---------- render ----------
    Every change redraws the whole view, which destroys whatever had focus. Tab
    from a bill's name to its amount and the change event fires, the view is
@@ -3148,6 +3331,9 @@ document.addEventListener('click', async e => {
     const g = await dialog({ title: 'Grade', body: esc(it.card), ok: 'Save', input: it.grade || '' });
     if (g === null) return; it.grade = g; commit(`grading ${it.card}`); return; }
   if (a === 'cycle') { const j = S.house[+d.i]; const order = ['To do', 'In progress', 'Done']; j.status = order[(order.indexOf(j.status) + 1) % 3]; if (j.status === 'Done' && !j.dateDone) j.dateDone = C.today(); if (j.status === 'To do') j.dateDone = null; commit(`moving ${j.job || 'a job'} to ${j.status}`); return; }
+  if (a === 'wifiTest') { runWifiTest(); return; }
+  if (a === 'wifiRoom') { if (!wifiRun.busy) runWifiTest(d.room); return; }
+  if (a === 'delWifi') { const x = S.wifi.tests.find(w => w.id === d.id); if (x && await confirmDlg('Remove this test?', `${esc(x.room)}, ${esc(wifiWhen(x.at))}`)) { drop(S.wifi.tests, x); if (ui.wifi.last === x.id) ui.wifi.last = null; removed('a speed test'); } return; }
   if (a === 'addJob') { S.house.push({ id: uid(), job: '', status: 'To do', dateDone: null, notes: '' }); ui.editJobs = true; commit('adding a job'); return; }
   if (a === 'delJob') { const j = S.house[+d.i]; if (await confirmDlg('Remove this job?', esc(j.job || ''))) { drop(S.house, j); removed(j.job || 'a job'); } return; }
   if (a === 'billChecked') {
@@ -3410,6 +3596,7 @@ document.addEventListener('input', e => {
   // a half-typed game survives the page being redrawn by an edit somewhere else on it
   const gk = { g_name: 'name', g_date: 'date', g_notes: 'notes' }[e.target.id];
   if (gk) ui.game[gk] = e.target.value;
+  if (e.target.id === 'w_room') ui.wifi.room = e.target.value;
 });
 /* Another copy of the app, in another tab, has saved. This one is out of date
    now: its next save would undo that change, or — if the other copy has just
@@ -3418,6 +3605,7 @@ addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
 document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.key) ui.open[e.target.dataset.key] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'g_name') { e.preventDefault(); $('#g_notes').focus(); return; }
+  if (e.key === 'Enter' && e.target.id === 'w_room') { e.preventDefault(); runWifiTest(); return; }
   // Ctrl/Cmd+Z undoes, with Shift (or Ctrl+Y) redoes — but inside a field that is the browser's to handle
   if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zyZY]$/.test(e.key)) {
     if (!S || $('#dlg').open || typing(e.target)) return;
