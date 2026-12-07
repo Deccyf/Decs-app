@@ -122,6 +122,9 @@ document.addEventListener('click', async e => {
     const g = await dialog({ title: 'Grade', body: esc(it.card), ok: 'Save', input: it.grade || '' });
     if (g === null) return; it.grade = g; commit(`grading ${it.card}`); return; }
   if (a === 'cycle') { const j = S.house[+d.i]; const order = ['To do', 'In progress', 'Done']; j.status = order[(order.indexOf(j.status) + 1) % 3]; if (j.status === 'Done' && !j.dateDone) j.dateDone = C.today(); if (j.status === 'To do') j.dateDone = null; commit(`moving ${j.job || 'a job'} to ${j.status}`); return; }
+  if (a === 'wifiTest') { runWifiTest(); return; }
+  if (a === 'wifiRoom') { if (!wifiRun.busy) runWifiTest(d.room); return; }
+  if (a === 'delWifi') { const x = S.wifi.tests.find(w => w.id === d.id); if (x && await confirmDlg('Remove this test?', `${esc(x.room)}, ${esc(wifiWhen(x.at))}`)) { drop(S.wifi.tests, x); if (ui.wifi.last === x.id) ui.wifi.last = null; removed('a speed test'); } return; }
   if (a === 'addJob') { S.house.push({ id: uid(), job: '', status: 'To do', dateDone: null, notes: '' }); ui.editJobs = true; commit('adding a job'); return; }
   if (a === 'delJob') { const j = S.house[+d.i]; if (await confirmDlg('Remove this job?', esc(j.job || ''))) { drop(S.house, j); removed(j.job || 'a job'); } return; }
   if (a === 'billChecked') {
@@ -384,6 +387,7 @@ document.addEventListener('input', e => {
   // a half-typed game survives the page being redrawn by an edit somewhere else on it
   const gk = { g_name: 'name', g_date: 'date', g_notes: 'notes' }[e.target.id];
   if (gk) ui.game[gk] = e.target.value;
+  if (e.target.id === 'w_room') ui.wifi.room = e.target.value;
 });
 /* Another copy of the app, in another tab, has saved. This one is out of date
    now: its next save would undo that change, or — if the other copy has just
@@ -392,6 +396,7 @@ addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
 document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.key) ui.open[e.target.dataset.key] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'g_name') { e.preventDefault(); $('#g_notes').focus(); return; }
+  if (e.key === 'Enter' && e.target.id === 'w_room') { e.preventDefault(); runWifiTest(); return; }
   // Ctrl/Cmd+Z undoes, with Shift (or Ctrl+Y) redoes — but inside a field that is the browser's to handle
   if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zyZY]$/.test(e.key)) {
     if (!S || $('#dlg').open || typing(e.target)) return;

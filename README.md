@@ -17,6 +17,7 @@ src/
   app/views.js       one function per tab, returning HTML strings
   app/components.js  pieces the views share
   app/chart.js       the earnings canvas
+  app/wifi.js        the Wi-Fi speed check: measuring, and the pieces its screen draws
   app/main.js        render, events, backup, boot
 build.js             concatenates the above into index.html — no transforms, no dependencies
 sw.js                the offline cache
@@ -242,6 +243,26 @@ works out what the bills and pay should have done in between, and calls the
 remainder spending. Stretches touching a pay day are shown but kept out of the
 average, because the pay in them is this app's estimate rather than a payslip.
 A reading that is not a real day, or is dated after today, is left out.
+
+## The Wi-Fi check
+
+A tap-to-test speed check for walking round the house with the phone, to see
+where the Wi-Fi reaches and where it doesn't. Each test is saved against the
+spot it was taken in (`wifi.tests`: room, time, download, upload, ping), and
+the screen lists the latest result for every spot against a target
+(`wifi.target`, 200 Mbps unless changed).
+
+It measures against Cloudflare's speed test servers (`speed.cloudflare.com`,
+whose `/__down` and `/__up` answer a page from any address): six small
+requests for the ping, leaving out the first because it sets the connection
+up; then downloads over four connections for eight seconds, counted as the
+bytes arrive with the first second left out while they get up to speed; then
+uploads over four connections for six seconds, counted as each piece
+finishes, since a page sees no progress on what it sends. The service worker
+leaves other addresses alone, so none of it is cached. On a fast line a test
+moves a couple of hundred MB, which is why the screen warns when Android says
+the phone is on mobile data. `SPEEDTEST` holds the timings, and the browser
+tests shorten them and answer the requests themselves.
 
 ## What it nudges about
 

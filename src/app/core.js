@@ -15,13 +15,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 let S, storageOK = true, tab = 'home', theme = 'auto';
 const ui = { payday: null, openYears: {}, showAllMonths: false, editBills: false, editDebts: false, editFixed: false,
   editJobs: false, editGoals: false, moneyTab: 'now', showFlowOpts: false, flowPeriods: 4, set: 'Base Set', search: '', open: {},
-  game: { name: '', date: null, notes: '' } };
+  game: { name: '', date: null, notes: '' }, wifi: { room: '', live: null, last: null, err: '' } };
 
 const TABS = [
   { k: 'home', l: 'Home', d: 'M3 10.6 12 3.4l9 7.2M5.6 9.4V20a1 1 0 0 0 1 1h10.8a1 1 0 0 0 1-1V9.4' },
   { k: 'pay', l: 'Pay', d: 'M3 8a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M3 8v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1M3 8h14M21 10v6h-3.5a3 3 0 0 1 0-6H21Z' },
   { k: 'money', l: 'Money', d: 'M3 20h18M7 20v-5.5M12 20V8M17 20v-9' },
   { k: 'lists', l: 'Lists', d: 'M10 6.5h10M10 12h10M10 17.5h10M3.5 6.3l1.2 1.2 2.3-2.4M3.5 11.8l1.2 1.2 2.3-2.4M3.5 17.3l1.2 1.2 2.3-2.4' },
+  { k: 'wifi', l: 'Wi-Fi', d: 'M2.5 9a14 14 0 0 1 19 0M5.6 12.4a9.6 9.6 0 0 1 12.8 0M8.8 15.8a5 5 0 0 1 6.4 0M12 19.4h.01' },
   { k: 'games', l: 'Games', d: 'M7.5 12h3.2M9.1 10.4v3.2M15.4 11.3h.01M17.9 13.2h.01M8.6 6.2h6.8a5.4 5.4 0 0 1 5.3 6.4l-.8 4.1a2.9 2.9 0 0 1-5 1.5l-.9-1a2 2 0 0 0-1.5-.7h-1a2 2 0 0 0-1.5.7l-.9 1a2.9 2.9 0 0 1-5-1.5l-.8-4.1a5.4 5.4 0 0 1 5.3-6.4Z' }
 ];
 const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -337,6 +338,16 @@ function normalize() {
   S.classic.forEach(c => text(c, 'set', 'no', 'card', 'grade'));
   S.mega.forEach(c => text(c, 'no', 'card', 'grade'));
   S.psm.forEach(p => { text(p, 'titles'); if (!blankish(p.released) && !C.isMonth(p.released)) p.released = null; });
+  /* Wi-Fi checks: each a spot and a time, with the speeds measured there. One
+     whose time cannot be read is dropped, since the list is ordered by it. */
+  obj(S, 'wifi'); arr(S.wifi, 'tests');
+  S.wifi.tests = S.wifi.tests.filter(x => isObj(x) && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(x.at) && C.isDate(x.at.slice(0, 10)));
+  S.wifi.tests.forEach(x => {
+    ident(x); text(x, 'room'); if (blankish(x.room) || !String(x.room).trim()) x.room = 'Somewhere';
+    ['down', 'up', 'ping'].forEach(k => { const v = x[k]; x[k] = typeof v === 'number' && isFinite(v) && v >= 0 ? v : null; });
+  });
+  S.wifi.tests.sort((a, b) => b.at.localeCompare(a.at));
+  if (!(typeof S.wifi.target === 'number' && isFinite(S.wifi.target) && S.wifi.target > 0)) S.wifi.target = 200;
 }
 function setPath(o, p, v) {
   const ks = p.split('.'); const last = ks.pop();
