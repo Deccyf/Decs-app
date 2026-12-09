@@ -31,7 +31,7 @@ function backupCard(heading, note) {
     <div class="muted">${storageOK ? 'Changes save automatically on this device.' : 'Not saving on this device.'} A backup is a small file you can restore on any phone or after a reset.</div>
     <div class="row"><div class="l"><b>Last backup</b><small>${age === null ? "You haven't downloaded one yet." :
       esc(C.fmtD(S.backupOn)) + (age === 0 ? ' — today' : age === 1 ? ' — yesterday' : ` — ${age} days ago`)}</small></div></div>
-    <div class="btnrow"><button class="btn" data-act="export">Download backup</button><button class="btn ghost" data-act="copy">Copy backup</button>
+    <div class="btnrow"><button class="btn" data-act="export">Download backup</button>
       <button class="btn ghost" data-act="import">Restore backup</button>
       <button class="btn danger" data-act="reset">${SEED.generic ? 'Clear all data' : 'Reset to spreadsheet data'}</button></div>
     <input type="file" accept=".json,application/json" id="importFile" hidden>
@@ -97,14 +97,6 @@ const SETTINGS_ACTIONS = {
   },
   import() { $('#importFile').click(); },
   export() { exportBackup(); },
-  async copy() {
-    /* The PIN covers what the app stores, not the clipboard: a copied backup is
-       plain text, and clipboard history or sync can keep it long after. */
-    if (pinIsSet() && !(await dialog({ title: 'Copy it unencrypted?',
-      body: 'Your PIN protects what is stored in the app, not the clipboard. A copied backup is plain text, and clipboard history or sync can hold on to it. Paste it somewhere safe, then clear the clipboard.',
-      ok: 'Copy anyway' }))) return;
-    (navigator.clipboard ? navigator.clipboard.writeText(JSON.stringify(S)) : Promise.reject()).then(() => toast('Backup copied — paste it somewhere safe'), () => toast('Copy not available here'));
-  },
   async reset() { if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
       SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.', 'Yes, clear it')) {
       S = clone(SEED); normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }

@@ -3,9 +3,7 @@ const TABS = [
   { k: 'home', l: 'Home', d: 'M3 10.6 12 3.4l9 7.2M5.6 9.4V20a1 1 0 0 0 1 1h10.8a1 1 0 0 0 1-1V9.4' },
   { k: 'pay', l: 'Pay', d: 'M3 8a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M3 8v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1M3 8h14M21 10v6h-3.5a3 3 0 0 1 0-6H21Z' },
   { k: 'money', l: 'Money', d: 'M3 20h18M7 20v-5.5M12 20V8M17 20v-9' },
-  { k: 'lists', l: 'Lists', d: 'M10 6.5h10M10 12h10M10 17.5h10M3.5 6.3l1.2 1.2 2.3-2.4M3.5 11.8l1.2 1.2 2.3-2.4M3.5 17.3l1.2 1.2 2.3-2.4' },
-  { k: 'wifi', l: 'Wi-Fi', d: 'M2.5 9a14 14 0 0 1 19 0M5.6 12.4a9.6 9.6 0 0 1 12.8 0M8.8 15.8a5 5 0 0 1 6.4 0M12 19.4h.01' },
-  { k: 'games', l: 'Games', d: 'M7.5 12h3.2M9.1 10.4v3.2M15.4 11.3h.01M17.9 13.2h.01M8.6 6.2h6.8a5.4 5.4 0 0 1 5.3 6.4l-.8 4.1a2.9 2.9 0 0 1-5 1.5l-.9-1a2 2 0 0 0-1.5-.7h-1a2 2 0 0 0-1.5.7l-.9 1a2.9 2.9 0 0 1-5-1.5l-.8-4.1a5.4 5.4 0 0 1 5.3-6.4Z' }
+  { k: 'more', l: 'More', d: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z' }
 ];
 const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 /* ---------- render ----------
@@ -46,6 +44,8 @@ function buildTabs() {
   });
 }
 function render(keepScroll = true) {
+  // the lists, the games and the Wi-Fi check are sections of More: anything that opens one opens More there
+  if (MORE_SECTIONS.some(x => x.v === tab)) { ui.moreTab = tab; tab = 'more'; }
   const y = window.scrollY, focus = rememberFocus();
   let v;
   try { v = VIEWS[tab](); } catch (err) {
@@ -81,4 +81,4 @@ function render(keepScroll = true) {
 
 /* Each tab's screen: a function returning its title, the line under it, and
    its html — and the History chart's figures, where there is a chart. */
-const VIEWS = { home: homeView, pay: payView, money: moneyView, lists: listsView, wifi: wifiView, games: gamesView, settings: settingsView };
+const VIEWS = { home: homeView, pay: payView, money: moneyView, more: moreView, lists: listsView, wifi: wifiView, games: gamesView, settings: settingsView };

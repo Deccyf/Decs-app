@@ -33,10 +33,10 @@ function payslipCard(r) {
       </div>
       <div class="grid2 mt12">${field('Payslip net pay', inp(`pay.actual.${r.payday}`, r.actual, 'number',
         `placeholder="${r.projected.toFixed(2)}"`))}</div>
-      <div class="note">Your payslip usually turns up a few days before the money does. ${PAY_ONLY
+      ${howTo('payslip', `Your payslip usually turns up a few days before the money does. ${PAY_ONLY
         ? "Type the net off it and the year's total uses that instead of the projection."
         : "Type the net off it and everything — the cash flow, what is free before the next pay day, the year's total — uses that instead of the projection."}
-        The breakdown above stays as it was worked out, because that is what explains the figure. Clear the box to go back to the projection.</div>
+        The breakdown above stays as it was worked out, because that is what explains the figure. Clear the box to go back to the projection.`)}
       ${(() => { const y = (S.pay.ytd || {})[r.payday] || {};
         // a week 1 / month 1 code taxes each pay day on its own, so the year so far changes nothing
         return S.pay.nonCumulative ? '' : detailsBlock('ytd', 'Year to date, off the payslip', `<div class="grid2">
@@ -46,34 +46,46 @@ function payslipCard(r) {
       ${/* last in the card on purpose: it bleeds to the edges and rounds off the bottom */ ''}
       <div class="results">${resRow('Extra from overtime', r.extraGross ? C.gbp(r.extra) + '<small>you keep ' + C.pct(r.keep) + '</small>' : '–', 'extra')}</div></div>`;
 }
-/* Every pay day in the schedule, grouped by year; the selected one is highlighted */
+/* The pay days either side of the next one: the last two and the next two,
+   which is what anyone opens this for. Every pay day, year by year, is a tap
+   away. */
 function payBoard(p, idx, r) {
-  const groups = [];
-  p.rows.forEach((x, i) => { const y = x.payday.slice(0, 4); let g = groups[groups.length - 1];
-    if (!g || g.y !== y) groups.push(g = { y, rows: [] }); g.rows.push({ x, i }); });
-  const thisYear = C.today().slice(0, 4), selYear = r.payday.slice(0, 4);
-  groups.forEach(g => { if (ui.openYears[g.y] === undefined) ui.openYears[g.y] = (g.y === thisYear || g.y === selYear); });
-  const years = groups.map(g => {
-    const open = !!ui.openYears[g.y], logged = g.rows.filter(({ x }) => x.ot || x.sun).length;
-    const head = `<button class="yearhdr" data-act="yeartoggle" data-y="${g.y}" aria-expanded="${open}"><span>${g.y}</span><span class="ym">${logged ? logged + ' with hours · ' : ''}${g.rows.length} pay days<i aria-hidden="true">${open ? '−' : '+'}</i></span></button>`;
-    if (!open) return head;
-    return head + g.rows.map(({ x, i }) => `<button class="brow ${x.past ? 'past' : ''} ${x.next ? 'nextpd' : ''} ${i === idx ? 'sel' : ''}" data-act="pick" data-payday="${x.payday}"${i === idx ? ' aria-current="true"' : ''}>
+  const row = (x, i) => `<button class="brow ${x.past ? 'past' : ''} ${x.next ? 'nextpd' : ''} ${i === idx ? 'sel' : ''}" data-act="pick" data-payday="${x.payday}"${i === idx ? ' aria-current="true"' : ''}>
       <span class="bl"><span class="d">${esc(C.fmtD(x.payday))}</span><span class="pr">${esc(C.fmtDM(x.start))} – ${esc(C.fmtDM(x.end))}</span>${x.next ? '<span class="tag">NEXT</span>' : ''}</span>
       <span class="h">${x.ot || x.sun ? `${x.ot ? x.ot + 'h\u00a0overtime' : ''}${x.ot && x.sun ? '\u00a0· ' : ''}${x.sun ? x.sun + 'h\u00a0Sunday' : ''}` : '<span class="muted">—</span>'}${x.actual !== null ? '<span class="muted small">off your payslip</span>' : ''}${x.hpaPay ? '<span class="muted small">+ EU Holiday Pay ' + C.gbp(x.hpaPay, 0) + '</span>' : ''}${x.backpay ? '<span class="muted small">+ backpay ' + C.gbp(x.backpay, 0) + '</span>' : ''}</span>
-      <span class="n">${C.gbp(x.net, 0)}${x.extraGross ? `<span class="muted small">+${C.gbp(x.extra, 0)}</span>` : ''}</span></button>`).join('');
-  }).join('');
-  return `<div class="card board"><h2>Pay days</h2><div class="muted small mb4">Tap a year to open or close it, then tap a pay day to log hours for it.</div>
-    ${years}
+      <span class="n">${C.gbp(x.net, 0)}${x.extraGross ? `<span class="muted small">+${C.gbp(x.extra, 0)}</span>` : ''}</span></button>`;
+  let list;
+  if (ui.payAll) {
+    const groups = [];
+    p.rows.forEach((x, i) => { const y = x.payday.slice(0, 4); let g = groups[groups.length - 1];
+      if (!g || g.y !== y) groups.push(g = { y, rows: [] }); g.rows.push({ x, i }); });
+    const thisYear = C.today().slice(0, 4), selYear = r.payday.slice(0, 4);
+    groups.forEach(g => { if (ui.openYears[g.y] === undefined) ui.openYears[g.y] = (g.y === thisYear || g.y === selYear); });
+    const years = groups.map(g => {
+      const open = !!ui.openYears[g.y], logged = g.rows.filter(({ x }) => x.ot || x.sun).length;
+      const head = `<button class="yearhdr" data-act="yeartoggle" data-y="${g.y}" aria-expanded="${open}"><span>${g.y}</span><span class="ym">${logged ? logged + ' with hours · ' : ''}${g.rows.length} pay days<i aria-hidden="true">${open ? '−' : '+'}</i></span></button>`;
+      if (!open) return head;
+      return head + g.rows.map(({ x, i }) => row(x, i)).join('');
+    }).join('');
+    list = years;
+  } else {
+    const from = Math.max(0, p.nextIdx - 2), to = Math.min(p.rows.length, p.nextIdx + 2);
+    list = p.rows.slice(from, to).map((x, k) => row(x, from + k)).join('');
+  }
+  return `<div class="card board"><h2>Pay days<span class="hint">${ui.payAll ? 'every one' : 'the last two and the next two'}</span></h2><div class="muted small mb4">${ui.payAll ? 'Tap a year to open or close it, then tap a pay day to log hours for it.' : 'Tap a pay day to log hours for it.'}</div>
+    ${list}
+    <div class="btnrow"><button class="btn ghost sm" data-act="toggle" data-key="payAll">${ui.payAll ? 'Fewer pay days' : 'Every pay day'}</button></div>
     <div class="row mt8"><div class="l"><b>Tax year ${esc(p.taxYear)}</b><small>${p.totals.ot}h\u00a0overtime\u00a0· ${p.totals.sun}h\u00a0Sunday\u00a0· ${C.gbp(p.totals.extraGross, 0)}\u00a0gross\u00a0extra</small></div><div class="num tr"><b>${C.gbp(p.totals.net, 0)}</b><div class="muted small">+${C.gbp(p.totals.extra, 0)} overtime</div></div></div>
     ${p.totals.actuals ? `<div class="note">${p.totals.actuals} pay day${p.totals.actuals === 1 ? '' : 's'} came off a payslip rather than the projection${
       p.totals.diff ? `, and ${C.gbp(Math.abs(p.totals.diff))} ${p.totals.diff > 0 ? 'more' : 'less'} than projected across the year so far` : ', matching it exactly'}.</div>` : ''}
   </div>`;
 }
 function hpaCard(p) {
-  return `<div class="card"><h2>EU Holiday Pay</h2><div class="muted small mb4">Southeastern's Holiday Pay Adjustment: 4/52 of a calendar year's overtime and Sunday pay, paid on the first pay day in March of the next year. Taxed and NI'd like normal pay.</div>
+  return `<div class="card"><h2>EU Holiday Pay</h2><div class="muted small mb4">Paid on the first pay day in March, on the year before's overtime and Sunday pay.</div>
     ${p.hpa.filter(y => y.received != null || y.qualifying > 0 || y.year === C.today().slice(0, 4)).map(y => `<div class="row"><div class="l"><b>${esc(y.year)}</b><small>${y.received != null ? 'received ' + (y.payday ? esc(C.fmtD(y.payday)) : 'March ' + (+y.year + 1)) : (y.qualifying != null ? C.gbp(y.qualifying) + ' qualifying · ' + y.logged + ' of ' + y.periods + ' periods with hours · due ' + (y.payday ? esc(C.fmtD(y.payday)) : 'March ' + (+y.year + 1)) : '')}</small></div>
       <div class="num tr"><b>${C.gbp(y.gross)}</b>${y.gross ? `<div class="muted small">≈ ${C.gbp(y.net, 0)} after tax</div>` : ''}</div></div>`).join('') || '<div class="empty">Log some hours and the estimate appears here.</div>'}
-    <div class="note">What counts: overtime, rest day working, Sunday working/premiums, night and higher-grade payments. Basic pay and London Allowance don't. The estimate only covers periods with hours logged here.</div></div>`;
+    ${howTo('hpa', `Southeastern's Holiday Pay Adjustment: 4/52 of a calendar year's overtime and Sunday pay, paid on the first pay day in March of the next year, and taxed and NI'd like normal pay.
+      What counts: overtime, rest day working, Sunday working/premiums, night and higher-grade payments. Basic pay and London Allowance don't. The estimate only covers periods with hours logged here.`)}</div>`;
 }
 function stepper(label, payday, kind, val) {
   return `<div class="field"><label>${esc(label)}</label><div class="step">
@@ -90,7 +102,8 @@ function paySettings(p) {
       Over ${C.gbp(100000, 0)} HMRC takes away £1 of allowance for every £2 above it and sends a smaller tax code.
       On ${C.gbp(pa.taxable, 0)} taxable it should be about ${C.gbp(pa.should, 0)}, not ${C.gbp(pa.allowance, 0)} —
       change it under <b>Tax years</b> to match your code, or the tax here comes out too low.</div>` : ''}${twice && twice.length ? `<div class="banner bad mb4"><b>London weighting is counted twice.</b>
-      It is under Your pay and still has a line under Every period (${esc(twice.map(f => f.name).join(', '))}) — take that line out.</div>` : ''}<div class="muted small">From your payslip. Hourly rate = salary ÷ weeks ÷ hours (${C.gbp(p.hourly)}/hr, basic ${C.gbp(p.basic)} a period${p.london ? ', London weighting ' + C.gbp(p.london) + ' on top' : ''}). When your pay changes, add a line under Pay rises rather than editing the salary — that keeps past pay days as they were.</div>
+      It is under Your pay and still has a line under Every period (${esc(twice.map(f => f.name).join(', '))}) — take that line out.</div>` : ''}<div class="muted small">${C.gbp(p.hourly)} an hour · basic ${C.gbp(p.basic)} a period${p.london ? ' · London weighting ' + C.gbp(p.london) : ''}</div>
+    ${howTo('payset', `From your payslip. The hourly rate is the salary ÷ weeks ÷ hours. When your pay changes, add a line under Pay rises rather than editing the salary — that keeps past pay days as they were.`)}
     ${detailsBlock('yourpay', 'Your pay', `<div class="grid2">
       ${field('Annual basic salary', inp('pay.salary', P.salary))}${field('London weighting (£ a period)', inp('pay.london', P.london, 'number', 'min="0" placeholder="0"'))}
       ${field('Contracted hours / week', inp('pay.hoursWeek', P.hoursWeek))}${field('Weeks per year (payroll)', inp('pay.weeksYear', P.weeksYear))}

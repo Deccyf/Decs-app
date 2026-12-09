@@ -67,7 +67,8 @@ function homeAttention(m, p, fl, pots, tod) {
   return h;
 }
 
-/* The four figures at the top. */
+/* The four figures at the top. Only the first is in colour: it is the one
+   looked at every day, and four bright boxes all shouted at once. */
 function homeTiles(fl, per, nx, yr, pots, tod) {
   let h = '';
   h += `<div class="tiles">
@@ -77,10 +78,10 @@ function homeTiles(fl, per, nx, yr, pots, tod) {
             : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)))
       : tile('teal', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
           per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details')}
-      ${tile('navy', 'Next pay day', nx && S.pay.salary ? C.gbp(nx.net, 0) : '–', !S.pay.salary ? 'add your salary under Pay'
+      ${tile('plain', 'Next pay day', nx && S.pay.salary ? C.gbp(nx.net, 0) : '–', !S.pay.salary ? 'add your salary under Pay'
       : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '')}
-      ${tile('amber', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0), yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '')}
-      ${tile(pots.net < 0 ? 'coral' : 'forest', 'Savings less ' + (pots.withLong ? 'debt' : 'short-term debt'), C.gbp(pots.net, 0),
+      ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0), yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '')}
+      ${tile('plain', 'Savings less ' + (pots.withLong ? 'debt' : 'short-term debt'), C.gbp(pots.net, 0),
       pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet')}
     </div>`;
   return h;
@@ -137,6 +138,6 @@ function homeElse(g, cols) {
       <div class="stats"><div class="stat"><b>${g.thisYear}</b><span>games this year</span></div><div class="stat"><b>${tot ? done + '/' + tot : '–'}</b><span>house jobs</span></div><div class="stat"><b>${all ? C.pct(have / all) : '–'}</b><span>collections</span></div></div>
       ${g.last ? `<div class="row mt4"><div class="l"><b>${esc(g.last.game)}</b><small>last completed · ${
       g.daysSince === 0 ? 'today' : g.daysSince === 1 ? 'yesterday' : g.daysSince + ' days ago'}</small></div></div>` : ''}
-      <div class="btnrow"><button class="btn ghost sm" data-act="tab" data-tab="lists">Lists</button><button class="btn ghost sm" data-act="tab" data-tab="games">Games</button></div></div>`;
+      <div class="btnrow"><button class="btn ghost sm" data-act="tab" data-tab="lists">House &amp; cards</button><button class="btn ghost sm" data-act="tab" data-tab="games">Games</button></div></div>`;
   return h;
 }

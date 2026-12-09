@@ -20,7 +20,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let S, storageOK = true, tab = 'home', theme = 'auto';
 const ui = { payday: null, openYears: {}, showAllMonths: false, editBills: false, editDebts: false, editFixed: false,
-  editJobs: false, editGoals: false, moneyTab: 'now', showFlowOpts: false, flowPeriods: 4, set: 'Base Set', search: '', open: {},
+  editJobs: false, editGoals: false, moneyTab: 'now', moreTab: 'lists', payAll: false, showFlowOpts: false, flowPeriods: 4, set: 'Base Set', search: '', open: {},
   game: { name: '', date: null, notes: '' }, wifi: { room: '', live: null, last: null, err: '' } };
 
 /* ---------- storage ---------- */
@@ -130,7 +130,7 @@ function historyMark() { hist.mark = JSON.stringify(S); }
 function historyPush(label) {
   const now = JSON.stringify(S);
   if (hist.mark !== null && now !== hist.mark) {
-    hist.past.push({ json: hist.mark, label: label || 'the last change', tab, sec: ui.moneyTab });
+    hist.past.push({ json: hist.mark, label: label || 'the last change', tab, sec: ui.moneyTab, more: ui.moreTab });
     if (hist.past.length > UNDO_MAX) hist.past.shift();
     hist.future = [];
   }
@@ -140,12 +140,12 @@ function historyPush(label) {
 function historyStep(from, to) {
   const e = from.pop();
   if (!e) return null;
-  to.push({ json: JSON.stringify(S), label: e.label, tab: e.tab, sec: e.sec });
+  to.push({ json: JSON.stringify(S), label: e.label, tab: e.tab, sec: e.sec, more: e.more });
   const backupOn = S.backupOn;                       // downloading a backup happened, whatever is undone
   S = JSON.parse(e.json); S.backupOn = backupOn; normalize();
   historyMark();
   save(hist.mark);
-  tab = e.tab; if (e.sec) ui.moneyTab = e.sec;      // show the thing that just came back
+  tab = e.tab; if (e.sec) ui.moneyTab = e.sec; if (e.more) ui.moreTab = e.more;   // show the thing that just came back
   render();
   return e;
 }

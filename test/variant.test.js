@@ -174,7 +174,7 @@ test('there is no bar of tabs, and the gear goes to Settings and back', skip, as
   await page.click('#settingsBtn');
   assert.equal(await heading(page), TITLE, 'the gear, pressed again, goes back as well');
   // the bar is hidden, not gone: nothing on it may lead anywhere but the pay screen
-  for (const k of ['home', 'money', 'lists', 'wifi', 'games']) {
+  for (const k of ['home', 'money', 'more']) {
     await page.evaluate(k => document.querySelector(`.tabs button[data-tab="${k}"]`).click(), k);
     assert.equal(await heading(page), TITLE, `${k} is not a place in this app`);
   }

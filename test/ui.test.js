@@ -52,6 +52,12 @@ const freeze = iso => `(() => { const R = Date, F = new R('${iso}T09:00:00Z').ge
   class D extends R { constructor(...a){ a.length ? super(...a) : super(F); } static now(){ return F; } }
   window.Date = D; })();`;
 
+/* Lists, Games and Wi-Fi are sections of the More tab: going to one is More, then its section. */
+const MORE = ['lists', 'games', 'wifi'];
+async function goTab(page, tab) {
+  if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`[data-act="moreTab"][data-v="${tab}"]`); }
+  else await page.click(`.tabs button[data-tab="${tab}"]`);
+}
 async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
   await ctx.addInitScript(freeze(on));
@@ -63,18 +69,28 @@ async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = nul
   if (data) await page.evaluate(d => localStorage.setItem('decs-stuff-v1', JSON.stringify(d)), data);
   await page.reload();
   await page.waitForSelector('#view .card, #view .banner', { timeout: 5000 });
-  if (tab) { await page.click(`.tabs button[data-tab="${tab}"]`); await page.waitForTimeout(250); }
+  if (tab) { await goTab(page, tab); await page.waitForTimeout(250); }
   if (sec) { await page.click(`[data-act="moneyTab"][data-v="${sec}"]`); await page.waitForTimeout(250); }
   // `allow` is an error a test causes on purpose; any other one fails it
   t.after(async () => { await ctx.close(); assert.deepEqual(errors.filter(e => !(allow && allow.test(e))), [], 'no console or page errors'); });
   return page;
 }
 const skip = { skip: chromium ? false : 'playwright not installed' };
+/* Money > Now folds away how its figure is worked out, when the card comes
+   off, and the settings it is worked from. A test that reads or changes those
+   opens them first, the way a person would. */
+const WORKING = '#view details[data-key="flowhow"] .results';
+async function unfold(page, ...keys) {
+  for (const k of keys) {
+    const closed = await page.$(`#view details[data-key="${k}"]:not([open]) > summary`);
+    if (closed) { await closed.click(); await page.waitForTimeout(80); }
+  }
+}
 
 test('every tab renders in both themes without errors', skip, async t => {
   const page = await open(t);
   for (const tab of ['home', 'pay', 'money', 'lists', 'wifi', 'games']) {
-    await page.click(`.tabs button[data-tab="${tab}"]`);
+    await goTab(page, tab);
     await page.waitForTimeout(150);
     assert.ok(await page.$('#view .card'), `${tab} drew a card`);
   }
@@ -94,6 +110,7 @@ test('the app is called Dec\'s Tracker and keeps the original storage key', skip
 
 test('the weekend shift option moves bill dates', skip, async t => {
   const page = await open(t, { tab: 'money' });
+  await unfold(page, 'nowset');
   const dates = () => page.$$eval('.lrow .ld', es => es.map(e => e.textContent.replace(/\s+/g, '')));
   await page.click('.seg button[data-v="exact"]'); await page.waitForTimeout(200);
   assert.deepEqual(await dates(), ['Sun13', 'Sun20', 'Fri25'], 'exact keeps the Sundays');
@@ -105,14 +122,14 @@ test('the weekend shift option moves bill dates', skip, async t => {
 
 test('the balance carries forward and can be corrected', skip, async t => {
   const first = await open(t, { on: '2026-09-09', tab: 'money' });
-  assert.match(await first.$eval('.results .r', e => e.textContent), /Balance today.*£1,000/);
+  assert.match(await first.$eval(WORKING + ' .r', e => e.textContent), /Balance today.*£1,000/);
   const later = await open(t, { on: '2026-09-22', tab: 'money' });
-  assert.match(await later.$eval('.results .r', e => e.textContent), /Estimated balance today.*£736/);
+  assert.match(await later.$eval(WORKING + ' .r', e => e.textContent), /Estimated balance today.*£736/);
   // retyping restarts it from the new figure
   await later.fill('[data-set="money.balance"]', '700');
   await later.dispatchEvent('[data-set="money.balance"]', 'change');
   await later.waitForTimeout(300);
-  assert.match(await later.$eval('.results .r', e => e.textContent), /Balance today.*£700/);
+  assert.match(await later.$eval(WORKING + ' .r', e => e.textContent), /Balance today.*£700/);
   assert.equal(await later.evaluate(() => JSON.parse(localStorage.getItem('decs-stuff-v1')).money.balanceOn), '2026-09-22');
 });
 
@@ -129,7 +146,7 @@ test('a half-empty backup does not white-screen', skip, async t => {
   const page = await open(t, { data: { pay: {}, money: {} } });
   assert.ok((await page.$$('#view .card')).length > 0, 'home still renders');
   for (const tab of ['pay', 'money', 'lists', 'wifi', 'games']) {
-    await page.click(`.tabs button[data-tab="${tab}"]`);
+    await goTab(page, tab);
     await page.waitForTimeout(150);
     assert.ok((await page.$$('#view .card, #view .empty')).length > 0, `${tab} survived`);
   }
@@ -137,7 +154,7 @@ test('a half-empty backup does not white-screen', skip, async t => {
 
 test('the day turning over redraws the figures', skip, async t => {
   const page = await open(t, { on: '2026-09-13', tab: 'money' });   // Council due Sun 13 -> clears Mon 14
-  assert.match(await page.$eval('.results .r', e => e.textContent), /Balance today.*£1,000/);
+  assert.match(await page.$eval(WORKING + ' .r', e => e.textContent), /Balance today.*£1,000/);
   await page.evaluate(() => {
     const F = new Date('2026-09-14T09:00:00Z').getTime(), R = Object.getPrototypeOf(Date);
     class D extends R { constructor(...a) { a.length ? super(...a) : super(F); } static now() { return F; } }
@@ -145,7 +162,7 @@ test('the day turning over redraws the figures', skip, async t => {
   });
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(400);
-  assert.match(await page.$eval('.results .r', e => e.textContent), /Estimated balance today.*£832/);
+  assert.match(await page.$eval(WORKING + ' .r', e => e.textContent), /Estimated balance today.*£832/);
 });
 
 test('changing a bill amount offers to keep the old price', skip, async t => {
@@ -444,6 +461,7 @@ test('the overdraft shows as a floor on the chart and changes what is free', ski
   Object.assign(data.money, { balance: -611.26, balanceOn: '2026-09-16', buffer: 0, overdraft: 0 });
   data.money.bills = [{ id: '1', name: 'A', category: 'Other', amount: 120.50, dueDay: 20, started: '2024-01' }];
   const page = await open(t, { on: '2026-09-16', data, tab: 'money' });
+  await unfold(page, 'nowset');
   assert.match(await page.$eval('.flowhero .amt', e => e.textContent), /-£731\.76/);
   assert.equal(await page.$$eval('.spark line', e => e.length), 0, 'no guide lines when everything is below zero');
 
@@ -480,7 +498,7 @@ test('the AMEX tick moves when the card bites, not whether it is paid', skip, as
     { id: '2', name: 'B', category: 'Other', amount: 100, dueDay: 23, started: '2024-01' }
   ];
   const page = await open(t, { on: '2026-09-16', data, tab: 'money' });
-  const rows = () => page.$$eval('.results .r', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
+  const rows = () => page.$$eval(WORKING + ' .r', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
   const free = () => page.$eval('.flowhero .amt', e => e.textContent);
   const afterPay = async () => (await rows()).find(r => r.startsWith('Balance after pay'));
 
@@ -492,6 +510,7 @@ test('the AMEX tick moves when the card bites, not whether it is paid', skip, as
   assert.match(await page.$eval('[data-set="money.amex"]', e => e.value), /900/);
   const afterUnticked = await afterPay();
 
+  await unfold(page, 'amexwhen');
   await page.click('.switch:has(input[data-set="money.amexBefore"])');
   await page.waitForTimeout(400);
   assert.match(await free(), /-£531\.76/, 'ticked: it now eats into what is free');
@@ -542,7 +561,7 @@ test('clearing the card is a button, and it undoes cleanly', skip, async t => {
   assert.equal(m.balance, -611.26, 'the reading you typed is left as you typed it');
   assert.equal(m.balanceOn, '2026-09-16', 'and keeps its date');
   // Sunday 20th's bill goes on the Monday, so it is still to come: -611.26 - 900 now, -120.50 after
-  const res = await page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' '));
+  const res = await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' '));
   assert.match(res, /Balance today\s*-£1,511\.26/);
   assert.match(res, /morning of pay day\s*-£1,631\.76/);
   assert.ok(m.amexUndo, 'and the snapshot is kept');
@@ -749,9 +768,12 @@ test('with no long-term debt the toggle is not offered', skip, async t => {
 test('Money is split into sections, each a screen or two', skip, async t => {
   const page = await open(t, { tab: 'money' });
   const heads = () => page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(await heads(), ['Left until pay day', 'Disposable by pay period'], 'Now is the default');
+  // the answer first, then what is still to leave and the card; the settings and the pay periods folded at the bottom
+  assert.deepEqual(await heads(), ['Free to spend', 'Still to leave', 'American Express'], 'Now is the default');
+  assert.deepEqual(await page.$$eval('#view > .card:last-child details > summary', ss => ss.map(x => x.textContent)),
+    ['The next pay periods, after bills', 'Buffer, overdraft and bill days']);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  assert.ok(tall < 874 * 4, `Now is ${(tall / 874).toFixed(1)} screens, was 7.7 with everything stacked`);
+  assert.ok(tall < 874 * 2.5, `Now is ${(tall / 874).toFixed(1)} screens, was 7.7 with everything stacked and 4 before the answer came first`);
 
   await page.click('[data-act="moneyTab"][data-v="bills"]'); await page.waitForTimeout(250);
   assert.deepEqual(await heads(), ['Bills']);
@@ -764,7 +786,7 @@ test('Money is split into sections, each a screen or two', skip, async t => {
   // Home's shortcut lands on Now whatever section was last open
   await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(250);
   await page.click('[data-act="tab"][data-tab="money"][data-sec="now"]'); await page.waitForTimeout(250);
-  assert.equal((await heads())[0], 'Left until pay day');
+  assert.equal((await heads())[0], 'Free to spend');
 });
 
 test('the gear opens Settings: theme, PIN, backup and what is on the device', skip, async t => {
@@ -818,7 +840,13 @@ test('the Pay tab keeps its payslip, board, holiday pay and settings', skip, asy
   const rows = await page.$$eval('.results .r', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
   for (const label of ['Basic pay', 'Overtime pay', 'Taxable pay', 'PAYE', 'National Insurance', 'Net pay', 'Extra from overtime'])
     assert.ok(rows.some(r => r.startsWith(label)), label + ' is still shown');
-  assert.ok((await page.$$('.brow')).length >= 10, 'the pay-day board is there');
+  // the last two pay days and the next two; every one of them a tap away
+  assert.deepEqual(await page.$$eval('.brow .d', ds => ds.map(d => d.textContent.replace(/\s/g, ' '))), ['31 Jul 2026', '28 Aug 2026', '25 Sep 2026', '23 Oct 2026']);
+  assert.match(await page.$eval('.brow.nextpd', e => e.textContent.replace(/\s/g, ' ')), /25 Sep 2026/);
+  await page.click('[data-act="toggle"][data-key="payAll"]'); await page.waitForTimeout(250);
+  assert.ok((await page.$$('.brow')).length >= 10, 'the whole year, year by year');
+  await page.click('[data-act="toggle"][data-key="payAll"]'); await page.waitForTimeout(250);
+  assert.equal((await page.$$('.brow')).length, 4, 'and back to four');
   assert.equal(await page.isVisible('[data-set="pay.salary"]'), false, 'settings are folded away until opened');
   await page.click('details[data-key="yourpay"] summary'); await page.waitForTimeout(150);
   assert.equal(await page.isVisible('[data-set="pay.salary"]'), true, 'and open on a tap');
@@ -907,6 +935,7 @@ test('removing a bill can be undone from the toast, and redone', skip, async t =
 
 test('the header arrow walks back through edits, and a new change clears redo', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   await page.fill('[data-set="money.buffer"]', '450');
   await page.dispatchEvent('[data-set="money.buffer"]', 'change'); await page.waitForTimeout(250);
   await page.fill('[data-set="money.overdraft"]', '500');
@@ -1011,6 +1040,7 @@ test('the history lives in memory only', skip, async t => {
 
 test('a no-op change leaves nothing to undo', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   await page.fill('[data-set="money.buffer"]', '300');                 // same as before
   await page.dispatchEvent('[data-set="money.buffer"]', 'change'); await page.waitForTimeout(250);
   assert.ok(await page.$eval('#undoBtn', e => e.hidden));
@@ -1128,7 +1158,7 @@ test('Pay now takes the card off the balance as it stands today', skip, async t 
     balanceLog: [{ on: '2026-09-20', balance: 1000, adj: 0 }] });
   const page = await open(t, { on: '2026-09-24', data, tab: 'money' });
   await page.click('[data-act="amexClear"]'); await page.waitForTimeout(400);
-  const res = await page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' '));
+  const res = await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' '));
   assert.match(res, /Estimated balance today\s*£120\.00/, '£1,000, less the £780 rent since, less the £100 card');
   assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')),
     /Carried forward from the £1,000\.00 you entered on 20 Sep 2026, less £780\.00 of bills, less £100\.00 paid off the card with Pay now since/);
@@ -1147,7 +1177,7 @@ test('flipping an old balance negative corrects that reading, not today\'s', ski
   assert.equal(m.balance, -611.26);
   assert.equal(m.balanceOn, '2026-09-16', 'still the day it was read');
   assert.deepEqual(m.balanceLog, [{ on: '2026-09-16', balance: -611.26, adj: 0 }], 'and that day\'s reading follows');
-  assert.match(await page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' ')),
+  assert.match(await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' ')),
     /Estimated balance today\s*-£731\.76/, 'the bill since still comes off');
 });
 
@@ -1643,7 +1673,7 @@ test('a backup with rubbish in its lists restores what it can, and a bad file ch
   assert.deepEqual(s.money.bills.map(b => [b.name, b.ended]), [['Gym', '2027-03']], 'the one real bill, its end cut to a month');
   assert.equal(s.games[0].date, null, 'a date that is not a date is dropped');
   for (const tabName of ['home', 'pay', 'money', 'games']) {
-    await page.click(`.tabs button[data-tab="${tabName}"]`); await page.waitForTimeout(200);
+    await goTab(page, tabName); await page.waitForTimeout(200);
     assert.doesNotMatch(await page.$eval('#title', e => e.textContent), /Something broke/, tabName);
   }
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
@@ -1664,6 +1694,7 @@ test('a date that has to be there cannot be cleared, and a garbled number is not
   assert.doesNotMatch(await page.$eval('#title', e => e.textContent), /Something broke/);
 
   await page.click('.tabs button[data-tab="money"]'); await page.waitForTimeout(250);
+  await unfold(page, 'nowset');
   await page.$eval('[data-set="money.buffer"]', el => { el.value = ''; });
   await page.focus('[data-set="money.buffer"]'); await page.keyboard.type('-');
   await page.dispatchEvent('[data-set="money.buffer"]', 'change'); await page.waitForTimeout(350);
@@ -1672,6 +1703,7 @@ test('a date that has to be there cannot be cleared, and a garbled number is not
 
 test('undoing an edit does not un-date the backup downloaded after it', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   page.on('download', d => d.cancel().catch(() => {}));
   await page.fill('[data-set="money.buffer"]', '450');
   await page.dispatchEvent('[data-set="money.buffer"]', 'change'); await page.waitForTimeout(300);
@@ -1705,7 +1737,7 @@ test('a bill on pay day comes out of the pay, and this week runs past pay day', 
   assert.deepEqual(week, ['Pay day', 'Rent', 'Gym'], 'pay first on the day, and Monday\'s gym is still this week');
 
   await page.click('.tabs button[data-tab="money"]'); await page.waitForTimeout(250);
-  const res = await page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' '));
+  const res = await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' '));
   assert.match(res, /Rent on pay day, out of the pay\s*-£780\.00/);
   assert.match(res, /Balance after pay\s*£1,865\.35/, '100 + 2,545.35 - 780');
 });
@@ -1742,7 +1774,7 @@ test('undated games sit at the bottom of the log, and a game dated ahead is not 
     { id: 'c', game: 'Zelda', date: '2026-09-15', notes: '' }];
   const page = await open(t, { on: '2026-09-09', data });
   assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')), /DOOM 64\s*last completed · 26 days ago/);
-  await page.click('.tabs button[data-tab="games"]'); await page.waitForTimeout(250);
+  await goTab(page, 'games'); await page.waitForTimeout(250);
   assert.deepEqual(await page.$$eval('.yearhead', hs => hs.map(h => h.textContent.split(' ·')[0])), ['2026', 'undated']);
 });
 
@@ -1758,6 +1790,7 @@ test('a half-typed game survives an edit elsewhere on the page', skip, async t =
 
 test('tapping a field\'s label focuses the field', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   await page.click('label:text-is("Buffer to keep back")');
   assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.buffer');
   assert.equal(await page.$eval('[data-set="money.balance"]', e => e.labels.length), 1, 'the balance is named by its label');
@@ -1786,6 +1819,7 @@ test('a second click of a double-click does not remove the next pay change too',
 
 test('with no key in hand, nothing is written over data another copy has encrypted', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   // what the other tab would have left behind after turning its PIN on
   await page.evaluate(() => localStorage.setItem('decs-stuff-v1', JSON.stringify({ decsEnc: 1, iters: 310000, salt: 'AAAAAAAAAAAAAAAAAAAAAA==', iv: 'AAAAAAAAAAAAAAAA', ct: 'AAAA' })));
   await page.fill('[data-set="money.buffer"]', '450');
@@ -1817,6 +1851,7 @@ test('a PIN sealed at an older strength still opens, and is resealed at today\'s
 
 test('a failed save is said once, and saving picks up again when it can', skip, async t => {
   const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'money' });
+  await unfold(page, 'nowset');
   await page.evaluate(() => { window.__set = Storage.prototype.setItem;
     Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; });
   await page.fill('[data-set="money.buffer"]', '450');
@@ -1883,17 +1918,11 @@ test('with a PIN set the figures are covered while the app is in the background'
   assert.equal(await shown(), 'visible', 'and back as soon as the app is');
 });
 
-test('copying a backup with a PIN set says it is not encrypted first', skip, async t => {
+test('there is no copying a backup to the clipboard, where the PIN cannot cover it', skip, async t => {
   const page = await open(t);
-  page.on('download', d => d.cancel().catch(() => {}));
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
-  await page.click('[data-act="copy"]'); await page.waitForTimeout(300);
-  assert.equal(await page.evaluate(() => document.getElementById('dlg').open), false, 'no PIN, no warning');
-  await turnPinOn(page, '482913');
-  await page.click('[data-act="copy"]'); await page.waitForTimeout(300);
-  assert.match(await page.$eval('#dlgForm', e => e.textContent), /Copy it unencrypted\?.*clipboard history/);
-  await page.click('#dlgForm button[value="cancel"]'); await page.waitForTimeout(300);
-  assert.doesNotMatch(await page.$eval('#toast', e => e.textContent), /Backup copied/, 'cancel copies nothing');
+  assert.equal(await page.$('[data-act="copy"]'), null);
+  assert.ok(await page.$('[data-act="export"]'), 'downloading one is still there');
 });
 
 test('the tab bar is one tab stop, and the arrow keys move along it', skip, async t => {
@@ -1907,11 +1936,11 @@ test('the tab bar is one tab stop, and the arrow keys move along it', skip, asyn
   assert.deepEqual(s.find(x => x[3]), ['pay', 0, 'true', true], 'right arrow opens Pay and keeps the focus on it');
   assert.equal(await page.$eval('#title', e => e.textContent), 'Pay');
   await page.keyboard.press('End'); await page.waitForTimeout(200);
-  assert.equal((await state()).find(x => x[3])[0], 'games');
+  assert.equal((await state()).find(x => x[3])[0], 'more', 'four tabs: Home, Pay, Money, More');
   await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
   assert.equal((await state()).find(x => x[3])[0], 'home', 'round from the end to the start');
   await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(200);
-  assert.equal((await state()).find(x => x[3])[0], 'games');
+  assert.equal((await state()).find(x => x[3])[0], 'more');
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
   assert.deepEqual((await state()).filter(x => x[1] === 0).map(x => x[0]), ['home'], 'Settings open: the bar can still be reached');
 });
@@ -2096,7 +2125,7 @@ test('a damaged backup is put right on the way in, and every screen still draws'
   const page = await open(t, { data });
   const bad = /NaN|undefined|\[object|Infinity|∞|Something broke/;
   for (const tab of ['home', 'pay', 'money', 'lists', 'wifi', 'games']) {
-    await page.click(`.tabs button[data-tab="${tab}"]`); await page.waitForTimeout(150);
+    await goTab(page, tab); await page.waitForTimeout(150);
     for (const sec of tab === 'money' ? ['now', 'bills', 'saving', 'history'] : [null]) {
       if (sec) { await page.click(`[data-act="moneyTab"][data-v="${sec}"]`); await page.waitForTimeout(150); }
       const text = await page.$eval('#hdr', e => e.textContent) + await page.$eval('#view', e => e.textContent);
@@ -2106,7 +2135,7 @@ test('a damaged backup is put right on the way in, and every screen still draws'
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
   assert.doesNotMatch(await page.$eval('#view', e => e.textContent), bad, 'settings');
   // one edit, so what was put right is written back and can be looked at
-  await page.click('.tabs button[data-tab="games"]'); await page.waitForTimeout(150);
+  await goTab(page, 'games'); await page.waitForTimeout(150);
   await page.click('[data-act="delGame"]'); await page.waitForTimeout(200);
   await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(350);
   const s = await stored(page);
@@ -2248,7 +2277,7 @@ test('a bill that has already left can be ticked, and is not taken off the balan
   await page.click('.paid[data-id="2"]'); await page.waitForTimeout(400);
   assert.equal(await free(), '£604.00', 'the council tax is inside the balance already');
   assert.deepEqual(await rows(), ['Council Tax [gone]', 'Energy [ ]', 'Pay day']);
-  assert.match(await page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' ')), /1 bill still to leave\s*1 ticked as gone already\s*-£96\.00/);
+  assert.match(await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' ')), /1 bill still to leave\s*1 ticked as gone already\s*-£96\.00/);
   assert.match(await page.$eval('.ledger.ticks .lrow', e => e.textContent.replace(/\s+/g, ' ')), /Mon\s*14\s*Council Tax\s*Housing\s*gone already/, 'on the day it was expected, and said to be gone');
   assert.match(await page.$eval('#toast', e => e.textContent), /Council Tax ticked as gone, so it will not come off again/);
   let s = await stored(page);
@@ -2269,7 +2298,7 @@ test('ticking a bill as gone against an older balance hangs it on that reading',
   const data = JSON.parse(JSON.stringify(SAMPLE));
   data.money.balanceOn = '2026-09-07';                                 // read two days ago
   const page = await open(t, { data, tab: 'money' });
-  const start = () => page.$eval('#view .results', e => e.textContent.replace(/\s+/g, ' ').match(/balance today\s*(£[\d,.]+)/i)[1]);
+  const start = () => page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' ').match(/balance today\s*(£[\d,.]+)/i)[1]);
   assert.equal(await start(), '£1,000.00');
   await page.click('.paid[data-id="3"]'); await page.waitForTimeout(400);
   assert.deepEqual((await stored(page)).money.bills[2].gone, { '2026-09': '2026-09-07' });
@@ -2338,7 +2367,9 @@ test('the Wi-Fi check tests a spot, saves it and compares the spots', skip, asyn
   await page.click('.wroom [data-act="wifiRoom"][data-room="Basement sofa"]');
   await wifiIdle(page, 3); await page.waitForTimeout(250);
   assert.deepEqual((await page.$$eval('.wroom .l b', bs => bs.map(b => b.textContent))).sort(), ['Basement sofa', 'Kitchen']);
-  assert.ok((await page.$$eval('.wroom small', s => s.map(x => x.textContent))).some(x => /^2 tests · last today \d\d:\d\d · best /.test(x)), 'the spot tested twice says so');
+  // dates are written with non-breaking spaces, so "09 Sep" never splits over two lines
+  const smalls = await page.$$eval('.wroom .l small', s => s.map(x => x.textContent));
+  assert.ok(smalls.some(x => /^2 tests · last today \d\d:\d\d · was [\d.]+ on \d\d\s\w{3}$/.test(x)), 'the spot tested twice says what it was at first: ' + JSON.stringify(smalls));
   assert.equal(await page.$eval('#w_room', e => e.value), 'Basement sofa', 'the box keeps the spot just tested');
   assert.match(await page.$eval('#sub', e => e.textContent), /2 spots tested/);
   // removing one, and undoing that
@@ -2418,4 +2449,91 @@ test('Wi-Fi tests from a damaged file are put right or dropped', skip, async t =
   assert.deepEqual(w.tests.map(x => [x.at, x.room, x.down, x.up, x.ping, typeof x.id]),
     [['2026-09-08 20:00', 'Somewhere', 210.5, 35, 18, 'string'], ['2026-09-01 18:30', '12', null, 40, null, 'string']]);
   assert.doesNotMatch(await page.$eval('#view', e => e.textContent), /NaN|undefined|null/);
+});
+
+/* ---------- the layout: four tabs, the answer first, fewer words ---------- */
+
+test('four tabs: Lists, Games and Wi-Fi live under More, each a tap away', skip, async t => {
+  const page = await open(t);
+  assert.deepEqual(await page.$$eval('.tabs [role="tab"]', bs => bs.map(b => b.textContent.trim())), ['Home', 'Pay', 'Money', 'More']);
+  await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
+  assert.deepEqual(await page.$$eval('[data-act="moreTab"]', bs => bs.map(b => b.textContent)), ['House & cards', 'Games', 'Wi-Fi']);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'House & cards', 'More opens on the house jobs and cards');
+  await page.click('[data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
+  // More comes back to the section it was left on
+  await page.click('.tabs button[data-tab="home"]'); await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
+  // Home's shortcuts land on More, on the right section, with More lit up in the bar
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+  await page.click('#view [data-act="tab"][data-tab="games"]'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'Games');
+  assert.equal(await page.$eval('.tabs button.on', e => e.dataset.tab), 'more');
+  assert.equal(await page.$eval('[data-act="moreTab"][aria-pressed="true"]', e => e.dataset.v), 'games');
+});
+
+test('undo brings back the More section the change was made on', skip, async t => {
+  const page = await open(t, { data: JSON.parse(JSON.stringify(SAMPLE)), tab: 'games' });
+  await page.click('[data-act="delGame"]'); await page.waitForTimeout(200);
+  await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).games.length, 0);
+  await page.click('[data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
+  await page.click('#undoBtn'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).games.length, 1, 'the game is back');
+  assert.equal(await page.$eval('#title', e => e.textContent), 'Games', 'and so is the screen it went from');
+});
+
+test('Money > Now: the answer and the balance box first, how it is worked out a tap away', skip, async t => {
+  const page = await open(t, { tab: 'money' });
+  const first = await page.$eval('#view .card', c => ({ head: c.querySelector('h2').firstChild.textContent.trim(),
+    amt: c.querySelector('.flowhero .amt').textContent, box: !!c.querySelector('[data-set="money.balance"]'), after: c.querySelector('.results .total').textContent.replace(/\s+/g, ' ') }));
+  assert.equal(first.head, 'Free to spend');
+  assert.ok(first.box, 'the balance box is in the first card');
+  assert.match(first.after, /After pay lands on 25\sSep/);
+  assert.equal(await page.isVisible(WORKING), false, 'the working is folded');
+  await unfold(page, 'flowhow');
+  assert.equal(await page.isVisible(WORKING), true);
+  assert.match(await page.$eval(WORKING, e => e.textContent.replace(/\s+/g, ' ')), /Balance today[\s\S]*Balance the morning of pay day[\s\S]*Balance after pay/);
+  // the settings are folded at the bottom, and a fold opened stays open through a change
+  assert.equal(await page.isVisible('[data-set="money.buffer"]'), false);
+  await unfold(page, 'nowset');
+  await page.fill('[data-set="money.buffer"]', '450'); await page.keyboard.press('Tab'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).money.buffer, 450);
+  assert.equal(await page.isVisible('[data-set="money.buffer"]'), true, 'still open after the redraw');
+});
+
+test('Home has one figure in colour, and the rest are plain', skip, async t => {
+  const page = await open(t);
+  const tiles = await page.$$eval('.tile', ts => ts.map(x => [x.querySelector('.cap').textContent, x.classList.contains('plain')]));
+  assert.equal(tiles.length, 4);
+  assert.deepEqual(tiles.filter(([, plain]) => !plain).map(([cap]) => cap), ['Safe to spend']);
+});
+
+test('long explanations fold under How this works, shut until asked for', skip, async t => {
+  const page = await open(t, { tab: 'money' });
+  await page.click('[data-act="moneyTab"][data-v="saving"]'); await page.waitForTimeout(200);
+  const hows = await page.$$eval('#view details.how', ds => ds.map(d => [d.dataset.key, d.open, d.querySelector('summary').textContent]));
+  assert.deepEqual(hows.map(h => h[0]), ['how-pot', 'how-goals', 'how-debts']);
+  assert.ok(hows.every(h => !h[1] && h[2] === 'How this works'), 'all shut, all saying the same');
+  assert.equal(await page.isVisible('details[data-key="how-debts"] .note'), false);
+  await page.click('details[data-key="how-debts"] summary'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('details[data-key="how-debts"] .note', e => e.textContent), /Balances look after themselves/);
+  await goTab(page, 'pay'); await page.waitForTimeout(200);
+  assert.deepEqual(await page.$$eval('#view details.how', ds => ds.map(d => d.dataset.key)), ['how-payslip', 'how-hpa', 'how-payset']);
+});
+
+test('Wi-Fi shows each spot against its first test: what it was, and the change', skip, async t => {
+  const data = JSON.parse(JSON.stringify(SAMPLE));
+  data.wifi = { target: 200, tests: [
+    { id: 'w4', room: 'Hall', at: '2026-09-08 20:00', down: 120.5, up: 30, ping: 12 },
+    { id: 'w3', room: 'Loft', at: '2026-09-08 19:55', down: 22.4, up: 6, ping: 31 },
+    { id: 'w2', room: 'Hall', at: '2026-09-05 18:00', down: 64, up: 20, ping: 15 },
+    { id: 'w1', room: 'Hall', at: '2026-09-01 18:00', down: 40, up: 10, ping: 25 },
+    { id: 'w0', room: 'Loft', at: '2026-09-01 18:05', down: 30, up: 8, ping: 28 }] };
+  const page = await open(t, { data, tab: 'wifi' });
+  const rooms = await page.$$eval('.wroom', rs => rs.map(r => [r.querySelector('.l b').textContent, r.querySelector('.l small').textContent.replace(/\s/g, ' '),
+    (r.querySelector('.wdelta') || {}).textContent || '', (r.querySelector('.wdelta') || { className: '' }).className]));
+  assert.deepEqual(rooms, [
+    ['Hall', '3 tests · last yesterday 20:00 · was 40.0 on 01 Sep', '+80.5', 'wdelta pos'],
+    ['Loft', '2 tests · last yesterday 19:55 · was 30.0 on 01 Sep', '−7.6', 'wdelta neg']]);
 });

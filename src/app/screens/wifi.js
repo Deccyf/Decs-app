@@ -14,8 +14,9 @@ function wifiView() {
       <div class="btnrow"><button class="btn ${live ? 'ghost' : 'teal'}" data-act="wifiTest">${live ? 'Stop' : 'Test speed'}</button></div>
       <div id="w_live" aria-live="polite">${live ? wifiLiveHtml(live, target) : ''}</div>
       ${ui.wifi.err ? `<div class="banner bad mt10">${esc(ui.wifi.err)}</div>` : ''}${last ? wifiResultHtml(last, target) : ''}</div>`;
-  h += `<div class="card"><h2>Around the house<span class="hint">latest in each spot</span></h2>${rooms.length ? rooms.map(r => `<div class="row wroom"><div class="l"><b>${esc(r.room)}</b><small>${r.n === 1 ? '1 test' : r.n + ' tests'} · last ${esc(wifiWhen(r.last.at))}${r.n > 1 ? ` · best ${mbps(r.best)}` : ''}</small>${bar(Math.min(1, (r.last.down || 0) / (target * 1.5)), r.last.down !== null && r.last.down >= target ? 'teal' : 'amber')}</div>
-      <div class="wval num"><b>${mbps(r.last.down)}</b><small>Mbps</small></div><button class="btn ghost sm" data-act="wifiRoom" data-room="${esc(r.room)}"${live ? ' disabled' : ''} aria-label="Test ${esc(r.room)} again">Retest</button></div>`).join('')
+  h += `<div class="card"><h2>Around the house<span class="hint">latest, and what it was first</span></h2>${rooms.length ? rooms.map(r => `<div class="row wroom"><div class="l"><b>${esc(r.room)}</b><small>${r.n === 1 ? '1 test' : r.n + ' tests'} · last ${esc(wifiWhen(r.last.at))}${r.before ? ` · was ${mbps(r.before.down)} on ${esc(C.fmtDM(r.before.at.slice(0, 10)))}` : ''}</small>${bar(Math.min(1, (r.last.down || 0) / (target * 1.5)), r.last.down !== null && r.last.down >= target ? 'teal' : 'amber')}</div>
+      <div class="wval num"><b>${mbps(r.last.down)}</b><small>Mbps</small>${r.change !== null && Math.abs(r.change) >= 0.05
+        ? `<span class="wdelta ${r.change > 0 ? 'pos' : 'neg'}">${r.change > 0 ? '+' : '−'}${mbps(Math.abs(r.change))}</span>` : ''}</div><button class="btn ghost sm" data-act="wifiRoom" data-room="${esc(r.room)}"${live ? ' disabled' : ''} aria-label="Test ${esc(r.room)} again">Retest</button></div>`).join('')
     : '<div class="empty">No spots tested yet. Start where the Wi-Fi feels slowest.</div>'}</div>`;
   if (tests.length) h += `<div class="card"><h2>Every test</h2>${tests.map(t => `<div class="row"><div class="l"><b>${esc(t.room)}</b><small>${esc(wifiWhen(t.at))} · ${mbps(t.down)} down · ${mbps(t.up)} up · ping ${t.ping === null ? '–' : t.ping + ' ms'}</small></div><button class="del" data-act="delWifi" data-id="${esc(t.id)}" aria-label="Remove the ${esc(t.room)} test">×</button></div>`).join('')}</div>`;
   h += `<div class="card"><h2>Target</h2><div class="grid2">${field('Aiming for at least (Mbps)', inp('wifi.target', S.wifi.target))}</div>
@@ -144,16 +145,22 @@ function wifiWhen(at) {
   if (day === C.addDays(tod, -1)) return `yesterday ${time}`;
   return `${C.fmtDM(day)} ${time}`;
 }
+/* Each spot's latest test, and its first: before and after, which is what
+   moving the units around comes down to. */
 function wifiRooms(tests) {
   const m = new Map();
   for (const t of tests) {                                    // newest first, so the first seen is the latest
     const k = t.room.trim().toLowerCase();
     let r = m.get(k);
-    if (!r) m.set(k, r = { room: t.room, last: t, n: 0, best: null });
+    if (!r) m.set(k, r = { room: t.room, last: t, n: 0, best: null, first: null });
     r.n++;
     if (t.down !== null && (r.best === null || t.down > r.best)) r.best = t.down;
+    if (t.down !== null) r.first = t;                         // and the last seen with a figure is the earliest
   }
-  return [...m.values()].sort((a, b) => (b.last.down || 0) - (a.last.down || 0));
+  return [...m.values()].map(r => Object.assign(r, {
+    before: r.first && r.first !== r.last && r.last.down !== null ? r.first : null,
+    change: r.first && r.first !== r.last && r.last.down !== null ? r.last.down - r.first.down : null }))
+    .sort((a, b) => (b.last.down || 0) - (a.last.down || 0));
 }
 function wifiLiveHtml(s, target) {
   const label = { ping: 'Checking the connection…', download: 'Download', upload: 'Upload' }[s.phase] || '';

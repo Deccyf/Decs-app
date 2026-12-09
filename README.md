@@ -26,7 +26,7 @@ src/
     render.js        the redraw, the tab bar, focus kept across redraws, which screen is which
     chart.js         the History chart
     screens/         one file per screen: what it draws, and what its buttons do
-      home.js  pay.js  money.js  lists.js  wifi.js  games.js  settings.js
+      home.js  pay.js  money.js  more.js  lists.js  wifi.js  games.js  settings.js
     events.js        every tap and edit comes in here: buttons by data-act, boxes by data-set
     boot.js          start-up
 build.js             puts the above together into index.html — no transforms, no dependencies
@@ -307,6 +307,16 @@ draws and what its buttons do. A button says what it does in `data-act`, and
 it edits in `data-set`, and the change goes through the same place. So a
 change to, say, the Money screen starts and usually ends in `screens/money.js`.
 
+**Four tabs, and the answer first.** The bar is Home, Pay, Money and More.
+More holds what is looked at now and then: the house jobs and collections, the
+games log and the Wi-Fi check, each still a screen of its own, with a switcher
+above them (`more.js`) the way Money has one; anything that links to one of
+them opens More on that section. Each screen leads with its figure and the box
+you type into. How a figure is worked out, the settings it is worked from and
+the longer explanations are folded: `detailsBlock()` for a section, `howTo()`
+for a small "How this works" under a card. Folds stay as left while the app is
+open.
+
 **Undo is general.** `commit()` snapshots the state before each change, and the
 arrow in the header (or Ctrl+Z, Ctrl+Shift+Z to redo) puts the previous snapshot
 back whole — a removed bill, a mistyped figure, a reset, a backup restored over
@@ -325,9 +335,9 @@ nothing stored to compare against — `pinMatches()` seals a byte with the key i
 hand and checks the typed PIN's key opens it. While a PIN is set the figures are
 covered the moment the app goes to the background (`body.veiled`), so the
 picture the phone keeps for its app switcher shows nothing, as far as the phone
-gives the page time to redraw, and after five minutes away it locks. Copying a
-backup to the clipboard says first that it is plain text, since clipboard
-history and sync are outside anything the PIN covers.
+gives the page time to redraw, and after five minutes away it locks. There is
+no copying a backup to the clipboard: it would be plain text, and clipboard
+history and sync are outside anything the PIN covers. A backup is a download.
 
 **The data lives on one phone**, so two things guard it: `askPersist()` asks the
 browser for persistent storage on boot, and `S.backupOn` records the last

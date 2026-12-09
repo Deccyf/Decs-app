@@ -39,7 +39,7 @@ const APP_ACTIONS = {
     commit('flipping the sign');
   },
 };
-const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, SETTINGS_ACTIONS);
+const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, MORE_ACTIONS, SETTINGS_ACTIONS);
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, d = t.dataset;

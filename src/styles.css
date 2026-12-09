@@ -122,6 +122,10 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
 .amber{background:var(--amber);color:#3A2E0B}
 .coral{background:var(--coral);color:#3A1408}
 .forest{background:var(--forest);color:#021A0B}
+/* a tile that is not the headline: a plain card, so the one in colour stands out */
+.tile.plain{background:var(--card);color:var(--ink);border:1px solid var(--card-brd);box-shadow:var(--sh-2)}
+.tile.plain::after{display:none}
+.tile.plain .cap,.tile.plain .tsub{color:var(--muted)}
 
 /* ===================================================================
    Rows / lists
@@ -373,6 +377,12 @@ details summary::-webkit-details-marker{display:none}
 details summary::after{content:"+";content:"+" / "";color:var(--muted);font-size:18px;line-height:1}
 details[open] summary::after{content:"–";content:"–" / ""}
 details>summary+.erow,details>summary+.empty{padding-top:6px}
+/* "How this works": the small fold that holds a long explanation */
+details.how{border-top:0;margin-top:6px;padding-top:0}
+details.how summary{font-size:12.5px;font-weight:700;color:var(--muted);padding:8px 0 4px;justify-content:flex-start}
+details.how summary::after{font-size:15px}
+details.how[open] summary{color:var(--ink)}
+details.how>.note{margin-top:2px}
 .banner{background:var(--warn-bg);color:var(--warn);border-radius:var(--r);padding:12px 14px;font-size:13px;
   margin:12px 0;line-height:1.5}
 .banner b{color:inherit}
@@ -401,6 +411,7 @@ canvas{display:block}
 .wval{text-align:right;flex:none}
 .wval b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
 .wval small{font-size:11px;color:var(--muted);font-weight:700}
+.wval .wdelta{display:block;font-size:12px;font-weight:800;margin-top:3px}
 .lead{margin:6px 0 10px}
 .searchbox{margin:12px 0 4px}
 .btnrow.end{margin:0;justify-content:flex-end}
