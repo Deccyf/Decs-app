@@ -36,6 +36,11 @@ function wifiView() {
    what it sends. SPEEDTEST is a plain object so the browser tests can shorten
    the run. */
 const SPEEDTEST = { host: 'https://speed.cloudflare.com', streams: 4, downMs: 8000, upMs: 6000, rampMs: 1000 };
+/* An upload is only counted once a piece has gone, so each stream's piece is
+   sized to take about a second. Not under 64 KB: pieces a quarter of a megabyte
+   took longer than the whole upload on a line under about 1.4 Mbps, so none
+   finished and a slow spot read as 0. */
+const uploadPiece = bps => Math.round(Math.min(8e6, Math.max(65536, bps / SPEEDTEST.streams)));
 const wifiRun = { busy: false, stop: false, ctl: null };
 
 function timedRun(ms, ramp, worker, onLive) {
@@ -54,7 +59,12 @@ function timedRun(ms, ramp, worker, onLive) {
     const el = Math.min(performance.now() - t0, ms);
     if (!baseT || el - baseT < 50) { base = 0; baseT = 1e-9; }
     return Math.max(0, (bytes - base) * 8 / ((el - baseT) / 1000) / 1e6);
-  }, e => { throw e; }).finally(() => clearInterval(tick));
+  }).finally(() => {
+    /* One stream failing ends the run, and the others must end with it:
+       left alone they went on fetching 25 MB at a time, out of sight, until
+       the app was closed. */
+    clearInterval(tick); over = true; ctl.abort();
+  });
 }
 
 async function measureSpeed(onStep) {
@@ -88,7 +98,7 @@ async function measureSpeed(onStep) {
   const probe = fill(262144), tp = performance.now();
   await check(await fetch(`${H}/__up`, { method: 'POST', body: probe, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store' })).arrayBuffer();
   const bps = probe.length / Math.max(0.01, (performance.now() - tp) / 1000);
-  const piece = fill(Math.round(Math.min(8e6, Math.max(262144, bps / SPEEDTEST.streams))));
+  const piece = fill(uploadPiece(bps));
   const up = await timedRun(SPEEDTEST.upMs, 0, async (count, over, signal) => {
     while (!over()) {
       await check(await fetch(`${H}/__up`, { method: 'POST', body: piece, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal })).arrayBuffer();

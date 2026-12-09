@@ -52,7 +52,7 @@ const freeze = iso => `(() => { const R = Date, F = new R('${iso}T09:00:00Z').ge
   class D extends R { constructor(...a){ a.length ? super(...a) : super(F); } static now(){ return F; } }
   window.Date = D; })();`;
 
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null } = {}) {
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
@@ -65,7 +65,8 @@ async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = nul
   await page.waitForSelector('#view .card, #view .banner', { timeout: 5000 });
   if (tab) { await page.click(`.tabs button[data-tab="${tab}"]`); await page.waitForTimeout(250); }
   if (sec) { await page.click(`[data-act="moneyTab"][data-v="${sec}"]`); await page.waitForTimeout(250); }
-  t.after(async () => { await ctx.close(); assert.deepEqual(errors, [], 'no console or page errors'); });
+  // `allow` is an error a test causes on purpose; any other one fails it
+  t.after(async () => { await ctx.close(); assert.deepEqual(errors.filter(e => !(allow && allow.test(e))), [], 'no console or page errors'); });
   return page;
 }
 const skip = { skip: chromium ? false : 'playwright not installed' };
@@ -2359,6 +2360,51 @@ test('a Wi-Fi test can be stopped, and saves nothing', skip, async t => {
   assert.match(await page.$eval('#toast', e => e.textContent), /Test stopped/);
   assert.equal((await stored(page)).wifi.tests.length, 0);
   assert.equal(await page.$('#view .banner.bad'), null, 'stopping is not an error');
+});
+
+test('a Wi-Fi test that fails part-way stops every stream, not only the one that failed', skip, async t => {
+  const page = await open(t, { tab: 'wifi', allow: /status of 503/ });
+  let downs = 0, failed = false;
+  await page.route('https://speed.cloudflare.com/**', route => {
+    const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const u = new URL(route.request().url());
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    if (u.pathname === '/__down' && +u.searchParams.get('bytes') > 0) {
+      downs++;
+      // one stream hits a hiccup early on; the server is fine for the rest
+      if (downs === 6 && !failed) { failed = true; return route.fulfill({ status: 503, headers: h, body: 'busy' }); }
+      return route.fulfill({ status: 200, headers: h, body: Buffer.alloc(100000) });
+    }
+    return route.fulfill({ status: 200, headers: h, body: 'ok' });
+  });
+  await page.evaluate(() => { SPEEDTEST.downMs = 3000; SPEEDTEST.upMs = 600; SPEEDTEST.rampMs = 200; });
+  await page.fill('#w_room', 'Hall');
+  await page.click('[data-act="wifiTest"]');
+  await page.waitForFunction(() => !wifiRun.busy, null, { timeout: 10000 });
+  assert.match(await page.$eval('#view', e => e.textContent), /Couldn't finish the test/);
+  const atEnd = downs;
+  await page.waitForTimeout(800);
+  // the other three were left fetching 25 MB at a time until the app was closed: over a thousand here
+  assert.ok(downs - atEnd <= 3, `${downs - atEnd} more downloads after the test had given up`);
+  assert.equal((await stored(page)).wifi.tests.length, 0, 'nothing saved');
+});
+
+test('a slow line still gets an upload figure: each piece can finish inside the upload window', skip, async t => {
+  const page = await open(t, { tab: 'wifi' });
+  // how long one stream takes to send its piece when the streams share a 1 Mbps and a 0.5 Mbps line
+  const { secs, window } = await page.evaluate(() => ({
+    secs: [1e6 / 8, 0.5e6 / 8].map(Bps => uploadPiece(Bps) * SPEEDTEST.streams / Bps), window: SPEEDTEST.upMs / 1000 }));
+  // a quarter-megabyte piece took 8 and 17 seconds, so none finished and both lines read 0 Mbps up
+  for (const s of secs) assert.ok(s < window, `a piece takes ${s.toFixed(1)}s, longer than the ${window}s upload`);
+});
+
+test('About counts the Wi-Fi tests with everything else on the phone', skip, async t => {
+  const data = JSON.parse(JSON.stringify(SAMPLE));
+  data.wifi = { target: 200, tests: [{ id: 'w1', room: 'Hall', at: '2026-09-08 20:00', down: 210.5, up: 35, ping: 18 },
+    { id: 'w2', room: 'Loft', at: '2026-09-08 20:05', down: 40, up: 9, ping: 30 }] };
+  const page = await open(t, { data });
+  await page.click('#settingsBtn');
+  assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')), /On this device\s*\d[^.]*· 2 Wi-Fi tests/);
 });
 
 test('Wi-Fi tests from a damaged file are put right or dropped', skip, async t => {

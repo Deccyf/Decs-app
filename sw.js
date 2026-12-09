@@ -1,5 +1,5 @@
 /* Dec's Tracker — offline cache. Bump V whenever index.html changes. */
-const V = 'decs-tracker-v43';
+const V = 'decs-tracker-v44';
 // the caches this app owns: it used to be "Dec's Stuff", so the old name is swept up too.
 // Another app at the same address keeps its own (build.js renames these for a variant).
 const MINE = /^decs-(stuff|tracker)-v/;

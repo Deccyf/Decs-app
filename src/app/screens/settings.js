@@ -42,7 +42,7 @@ function aboutCard() {
   const counts = (PAY_ONLY
     ? [[Object.keys(P.hours).length, 'pay day', ' with hours'], [P.fixed.length, 'line', ' every period'], [(P.rises || []).length, 'pay rise'], [Object.keys(P.actual || {}).length, 'payslip']]
     : [[m.bills.length, 'bill'], [m.months.length, 'month'], [(m.savings.goals || []).length, 'saving goal'], [m.debts.length, 'debt'],
-      [S.house.length, 'house job'], [S.classic.length + S.mega.length, 'card'], [S.psm.length, 'magazine'], [S.games.length, 'game']])
+      [S.house.length, 'house job'], [S.classic.length + S.mega.length, 'card'], [S.psm.length, 'magazine'], [S.games.length, 'game'], [S.wifi.tests.length, 'Wi-Fi test']])
     .filter(([n]) => n).map(([n, w, more]) => `${n} ${w}${n === 1 ? '' : 's'}${more || ''}`).join(' · ');
   return `<div class="card"><h2>About</h2>
     <div class="row"><div class="l"><b>${esc(document.title)}</b><small>${storageOK ? 'Saving on this device.' : 'Not saving on this device.'}${pinIsSet() ? ' Encrypted.' : ''}</small></div></div>
