@@ -10,9 +10,9 @@ const APP = path.join(__dirname, '..', 'index.html');
 function calc() {
   const html = fs.readFileSync(APP, 'utf8');
   const start = html.indexOf('const C = (() => {');
-  const end = html.indexOf('/* ===== app: state, views, events ===== */');
-  if (start < 0 || end < 0) throw new Error('could not find the calc module in index.html');
-  const src = html.slice(start, end) + '\nmodule.exports = C;';
+  const close = start < 0 ? -1 : html.indexOf('\n})();\n', start);     // the module ends at the first line that closes it
+  if (start < 0 || close < 0) throw new Error('could not find the calc module in index.html');
+  const src = html.slice(start, close + 6) + '\nmodule.exports = C;';
   const mod = { exports: {} };
   vm.runInNewContext(src, { module: mod, exports: mod.exports, console });
   return mod.exports;

@@ -10,7 +10,14 @@ const fs = require('fs');
 const path = require('path');
 
 const read = p => fs.readFileSync(path.join(__dirname, 'src', p), 'utf8');
-const JS = ['calc.js', 'app/core.js', 'app/views.js', 'app/components.js', 'app/chart.js', 'app/wifi.js', 'app/main.js'];
+/* The sums are one module whose parts share a scope: calc/index.js, with each
+   part put in where its //@include line is. Then the app, in an order that
+   matters only for what runs as it loads — boot.js last. */
+const calc = () => read('calc/index.js').replace(/^[ \t]*\/\/@include (\S+)\n/gm, (m, f) => read('calc/' + f));
+const APP = ['state.js', 'normalize.js', 'pin.js', 'ui.js', 'render.js', 'chart.js',
+  'screens/home.js', 'screens/pay.js', 'screens/money.js', 'screens/lists.js', 'screens/wifi.js', 'screens/games.js', 'screens/settings.js',
+  'events.js', 'boot.js'].map(f => 'app/' + f);
+const sources = () => (read('calc/index.js').match(/\/\/@include/g) || []).length + 1 + APP.length + 3;
 const text = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 /* The page around one seed. The seed names the app as well as filling it: its
@@ -26,7 +33,7 @@ function page(seedText) {
     .replace('<!--@css-->', () => read('styles.css'))
     // a "<" in the seed could end the script element it sits in
     .replace('<!--@seed-->', () => seedText.trim().replace(/</g, '\\u003c'))
-    .replace('<!--@js-->', () => JS.map(read).join(''));
+    .replace('<!--@js-->', () => calc() + APP.map(read).join(''));
 }
 
 /* A variant's service worker is this app's own with the cache renamed. The two
@@ -73,7 +80,7 @@ if (require.main === module) {
     console.log(`dist/${name}/index.html  ${(v.html.length / 1024).toFixed(0)}KB  and sw.js — copy both over that app's own`);
   } else {
     const out = main();
-    console.log(`index.html  ${(out.length / 1024).toFixed(0)}KB  from ${JS.length + 3} source files`);
+    console.log(`index.html  ${(out.length / 1024).toFixed(0)}KB  from ${sources()} source files`);
   }
 }
 module.exports = { main, variant };

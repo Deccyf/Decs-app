@@ -12,14 +12,24 @@ src/
   page.html          the HTML skeleton, with <!--@css--> <!--@seed--> <!--@js--> placeholders (and <!--@title-->)
   styles.css         all styling; every colour is a token, so dark mode is a swap
   seed.json          the defaults a fresh install starts from
-  calc.js            pure functions, no DOM — pay, tax, bank holidays, cash flow, savings, spending
-  app/core.js        state, storage, PIN encryption, undo history, theme, dialogs, html helpers
-  app/views.js       one function per tab, returning HTML strings
-  app/components.js  pieces the views share
-  app/chart.js       the earnings canvas
-  app/wifi.js        the Wi-Fi speed check: measuring, and the pieces its screen draws
-  app/main.js        render, events, backup, boot
-build.js             concatenates the above into index.html — no transforms, no dependencies
+  calc/              the sums: pure functions, no DOM, one module (C)
+    index.js         the module and what it gives the app; each part goes in at its //@include
+    basics.js        numbers, dates, money written out, bank holidays, weekend shifting
+    pay.js           pay, tax and NI the way HMRC works them, rises and backpay, EU holiday pay
+    money.js         bills and their dates, the cash flow to pay day, debts, savings, spending, prices
+    lists.js         collections and the games log
+  app/
+    state.js         the seed, what is stored and how, commit() and undo, the pay schedule worked once
+    normalize.js     puts right whatever a backup is missing or has wrong
+    pin.js           the PIN lock: the encryption, and its screens
+    ui.js            html helpers, toasts, dialogs, the theme
+    render.js        the redraw, the tab bar, focus kept across redraws, which screen is which
+    chart.js         the History chart
+    screens/         one file per screen: what it draws, and what its buttons do
+      home.js  pay.js  money.js  lists.js  wifi.js  games.js  settings.js
+    events.js        every tap and edit comes in here: buttons by data-act, boxes by data-set
+    boot.js          start-up
+build.js             puts the above together into index.html — no transforms, no dependencies
 sw.js                the offline cache
 variants/            other apps built from this code: one .json each, a seed and a cache name
 test/                node:test; the browser tests need playwright (a dev dependency)
@@ -71,7 +81,7 @@ its own name.
 
 ## How the figures work
 
-Everything below lives in `calc.js` as a pure function, which is why the sums
+Everything below lives in `src/calc/` as pure functions, which is why the sums
 can be tested without a browser.
 
 **Pay.** `payCalc` works a 4-weekly payroll: cumulative PAYE against the tax
@@ -290,6 +300,12 @@ own, because a reminder that can be dismissed without doing anything is a
 reminder that will be, and none of them nags forever either.
 
 ## The app layer
+
+**Each screen is one file.** `src/app/screens/` holds a file per tab — what it
+draws and what its buttons do. A button says what it does in `data-act`, and
+`events.js` looks that name up in the screens' action tables; a box says what
+it edits in `data-set`, and the change goes through the same place. So a
+change to, say, the Money screen starts and usually ends in `screens/money.js`.
 
 **Undo is general.** `commit()` snapshots the state before each change, and the
 arrow in the header (or Ctrl+Z, Ctrl+Shift+Z to redo) puts the previous snapshot

@@ -1,81 +1,22 @@
-/* ---------- components ---------- */
-/* tick is for the list of payments still to come: false draws an empty tick
-   to press when one has already left the bank, true draws it pressed, on the
-   day the payment was expected, so it can be taken back off. Left out, the row
-   has no tick at all. */
-function ledgerRow(e, runningBal, gone, tick) {
-  const on = tick === true ? e.due : e.date;
-  const tags = tick === true ? '<span class="moved today">gone already</span>'
-    : (e.date === C.today() ? '<span class="moved today">today</span>' : '') + (e.moved ? `<span class="moved">${esc(e.why)} → moved</span>` : '')
-      + (e.early ? '<span class="moved">left early</span>' : '');
-  return `<div class="lrow${gone ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(on)])}</span>${+on.slice(8)}</div>
-    <div class="ln"><b>${esc(e.name)}</b><small>${esc(e.category)}${tags}</small></div>
-    <div class="lv">-${C.gbp(e.amount)}${runningBal !== null && runningBal !== undefined ? `<small class="${runningBal < 0 ? 'neg' : ''}">${C.gbp(runningBal)}</small>` : ''}</div>
-    ${tick === undefined || !e.id ? '' : `<button class="paid${tick ? ' on' : ''}" data-act="billGone" data-id="${esc(e.id)}" data-mk="${esc(e.mk)}" aria-pressed="${tick ? 'true' : 'false'}"
-      aria-label="${esc(e.name)} ${tick ? 'has not gone yet' : 'has gone already'}">✓</button>`}</div>`;
+/* ===== Pay =====
+   The next payslip worked out line by line, every pay day in the schedule,
+   EU holiday pay, and the settings it is all worked from. The sums are in
+   calc/pay.js; this draws them, and says what each button here does. */
+function payView() {
+  const p = payCalcNow();
+  let idx = ui.payday ? p.rows.findIndex(x => x.payday === ui.payday) : -1;
+  if (idx < 0) idx = p.nextIdx;
+  const r = p.rows[idx];
+  if (!r) return { title: 'Pay', sub: '', html: `<div class="card"><h2>No pay schedule</h2><div class="muted">Add your salary and next pay day under Payslip settings below.</div></div>` + paySettings(p) };
+  let h = '';
+  if (PAY_ONLY && SEED.generic && !S.pay.salary) h += `<div class="banner"><b>No data loaded yet.</b> Tap the gear at the top, then <b>Restore backup</b> and pick your data file. Your pay settings and hours appear straight away.</div>`;
+  if (PAY_ONLY && !storageOK) h += `<div class="banner bad"><b>This device isn't keeping changes.</b> Open this file in Chrome rather than a file viewer, or host it, so it can save.</div>`;
+  h += payslipCard(r);
+  h += payBoard(p, idx, r);
+  h += hpaCard(p);
+  h += paySettings(p);
+  return { title: PAY_ONLY ? (SEED.title || 'Pay') : 'Pay', sub: `${C.gbp(p.hourly)}/hr · 4-weekly`, html: h };
 }
-/* A bill in the list. The amount column holds one figure on every row, so the
-   column lines up down the card; anything worth saying beyond the day it leaves
-   — months off, a final payment coming, a debt it pays — gets a line of its
-   own underneath rather than being run on until it wraps. */
-function billRow(b) {
-  const extra = [];
-  if (b.link) extra.push(`follows your ${esc(b.link.toLowerCase())} debt repayments${b.clears ? ', last one clears ' + esc(C.fmtM(b.clears)) : ''}`);
-  if (b.paidMonths < 12) extra.push(`paid ${b.paidMonths} months a year, ${C.gbp(b.yearly, 0)} a year`);
-  if (b.notYet) extra.push(`starts ${esc(C.fmtM(b.started))}`);
-  if (b.finished) extra.push(`finished ${esc(C.fmtM(b.ended))}`);
-  // with no payment date there is nothing to count, so it just says when it ends
-  else if (b.ended) extra.push(b.left === null ? `ends ${esc(C.fmtM(b.ended))}`
-    : b.left ? `${b.left} payment${b.left === 1 ? '' : 's'} left, last in ${esc(C.fmtM(b.ended))}` : `last payment made, ends ${esc(C.fmtM(b.ended))}`);
-  return `<div class="row"><div class="l"><b>${esc(b.name)}</b>
-    <small>${esc(b.category || '')}${C.num(b.dueDay) ? ' · ' + esc(C.ord(Math.round(C.num(b.dueDay)))) + ' of the month' : ' · <span class="warn">no date set</span>'}</small>
-    ${extra.length ? `<small>${extra.join(' · ')}</small>` : ''}</div>
-    <div class="num tr${b.finished || b.notYet ? ' dim' : ''}">${C.gbp(b.amt)}</div></div>`;
-}
-/* A debt. Words on the left, figures on the right, and every line short
-   enough to stay one line on a narrow phone: measured, not guessed, because a
-   mortgage balance makes the figures column wide. */
-function debtRow(d) {
-  const cleared = d.now.cleared || (d.now.on && d.balance <= 0);
-  const status = cleared ? '<b class="pos">Cleared</b>'
-    : !d.payoff ? ''
-    : d.payoff.never ? '<span class="warn">Won\'t clear at this rate</span>'
-    : `Expected clear ${esc(C.fmtM(d.payoff.date))}`;
-  const figures = [];
-  if (!cleared && d.payoff && !d.payoff.never) figures.push(`${d.payoff.months} payment${d.payoff.months === 1 ? '' : 's'} left`);
-  if (d.now.noRate) figures.push('<span class="warn">no APR set</span>');
-  else if (d.now.interest) figures.push(`${C.gbp(d.now.interest, 0)} interest`);
-  return `<div class="row"><div class="l"><b>${esc(d.name)}</b>
-    <small>${esc(d.type)} · ${C.gbp(d.repayment)} a month</small>
-    ${status ? `<small>${status}</small>` : ''}
-    ${d.now.carried ? `<small>From ${C.gbp(d.now.typed, 0)} on ${esc(C.fmtDM(d.now.on))}</small>` : ''}</div>
-    <div class="num tr"><b>${C.gbp(d.balance)}</b>${figures.map(f => `<div class="muted small">${f}</div>`).join('')}</div></div>`;
-}
-/* One thing being saved for, measured against the whole pot. `actions` adds the
-   Got it button: Money gets it, Home does not, since the dashboard is for
-   reading and money is moved where the savings live. */
-function goalRow(g, actions) {
-  return `<div class="prow"><div><b>${esc(g.name || 'Something')}</b>
-      <small class="meta">${g.cost
-        ? (g.covered ? 'you have enough for this'
-          : C.gbp(g.short) + ' short'
-            + (g.by ? ' · there by ' + esc(C.fmtM(C.mkey(g.by))) : g.stalled ? ' · nothing going in' : ''))
-        : 'no price on it yet'}</small></div>
-    <div class="num tr"><b>${g.cost ? C.gbp(g.cost) : '—'}</b>${g.pct !== null ? `<div class="muted small">${C.pct(g.pct)}</div>` : ''}</div>
-    ${g.pct !== null ? `<div class="pb">${bar(g.pct, g.covered ? '' : 'teal')}</div>` : ''}
-    ${actions === true ? `<div class="potact">
-      <button class="btn ${g.covered ? 'teal' : 'ghost'} sm" data-act="goalGot" data-id="${esc(g.id)}">Got it</button></div>` : ''}</div>`;
-}
-/* Something already bought, and what actually came out of the pot for it.
-   With nothing typed for what was paid, that is its listed price — the figure
-   the total above the list counts, so the row and the total agree. */
-function gotRow(g) {
-  const paid = g.paidSet ? g.paid : g.cost;
-  return `<div class="row"><div class="l"><b>${esc(g.name || 'Something')}</b>
-      <small>got ${esc(C.fmtD(g.got))}${g.paidSet && g.cost && C.r2(g.paid) !== C.r2(g.cost) ? ' · listed at ' + C.gbp(g.cost, 0) : ''}</small></div>
-    <div class="num tr">${C.gbp(paid)}</div><button class="del" data-act="delGoal" data-id="${esc(g.id)}" aria-label="Remove ${esc(g.name || 'this')}">×</button></div>`;
-}
-/* ---- the Pay tab, in pieces ---- */
 const resRow = (l, v, cls = '') => `<div class="r ${cls}"><span>${esc(l)}</span><span class="num">${v}</span></div>`;
 function payslipCard(r) {
   return `<div class="card"><div class="eyebrow">${r.next ? 'Next pay day' : r.past ? 'Paid' : 'Pay day'}${r.next ? '<span class="tag">NEXT</span>' : ''}</div>
@@ -139,76 +80,6 @@ function stepper(label, payday, kind, val) {
     <button data-act="hstep" data-payday="${payday}" data-kind="${kind}" data-d="-1" aria-label="One fewer ${esc(label)}">−</button>
     <input type="number" inputmode="decimal" step="0.5" min="0" value="${val || ''}" placeholder="0" data-hours="${kind}" data-payday="${payday}" aria-label="${esc(label)}">
     <button data-act="hstep" data-payday="${payday}" data-kind="${kind}" data-d="1" aria-label="One more ${esc(label)}">+</button></div></div>`;
-}
-function nextMonthKey() {
-  const ms = S.money.months;
-  const last = ms.length ? ms.map(x => x.month).sort().pop() : null;
-  return last ? C.mkey(C.addMonths(last + '-01', 1)) : C.mkey(C.today());
-}
-function pinCard() {
-  if (!CRYPTO_OK) return '';
-  return `<div class="card"><h2>PIN lock<span class="hint">${pinIsSet() ? 'on' : 'off'}</span></h2>
-    <div class="row"><div class="l"><b>${pinIsSet() ? 'Encrypted on this device' : 'Not set'}</b><small>${pinIsSet()
-      ? 'The PIN is needed to open the app, and again after five minutes in the background.'
-      : 'Anyone who can unlock this phone can read your figures.'}</small></div>
-      <div class="btnrow end">${pinIsSet()
-        ? '<button class="btn ghost sm" data-act="changePin">Change</button><button class="btn danger sm" data-act="clearPin">Turn off</button>'
-        : '<button class="btn sm" data-act="setPin">Set a PIN</button>'}</div></div>
-    <div class="note">${pinIsSet()
-      ? 'A downloaded or copied backup is <b>not</b> encrypted, so it can be restored on a new phone. Keep it somewhere safe. Changing or turning off the PIN asks for the one you use now, and the figures are covered when the app goes to the background.'
-      : 'Encrypts everything stored on this device with a PIN only you know. If you forget it the data cannot be recovered, so a backup is downloaded first.'}</div></div>`;
-}
-/* Spending the app worked out for itself. Two balance readings and the bills
-   between them are enough — nothing extra is typed for this. */
-function spendCard(sp, fl) {
-  if (!sp.readings) return '';
-  if (!sp.last) return `<div class="card"><h2>Day-to-day spending</h2>
-    <div class="muted">Next time you check your bank, retype the balance. Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
-  const w = sp.last, avg = sp.perDay;
-  const likely = avg != null && avg > 0 && fl.hasBal && fl.days > 0 ? C.r2(avg * fl.days) : null;
-  const gap = likely === null ? null : C.r2(fl.safe - likely);
-  return `<div class="card"><h2>Day-to-day spending${avg != null && avg > 0 ? `<span class="hint">${C.gbp(avg)} a day</span>` : ''}</h2>
-    <div class="muted small mb4">Worked out from your balance readings — what the bills and pay can't account for is what you spent.</div>
-    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${C.gbp(Math.abs(w.spent))}</div>
-      <div class="muted small">${w.spent < 0 ? 'more came in than expected' : 'spent'} between ${esc(C.fmtDM(w.from))} and ${esc(C.fmtDM(w.to))}</div></div>
-      <div class="per"><b>${C.gbp(Math.abs(w.perDay))}</b>a day</div></div>
-    ${likely !== null ? `<div class="results">
-      <div class="r"><span>Free to spend now</span><span class="num">${C.gbp(fl.safe)}</span></div>
-      <div class="r"><span>${fl.days} more day${fl.days === 1 ? '' : 's'} at ${C.gbp(avg)} a day</span><span class="num neg">-${C.gbp(likely)}</span></div>
-      <div class="r total"><span>${gap < 0 ? 'Short before pay day' : 'Spare at that rate'}</span><span class="num ${gap < 0 ? 'neg' : 'pos'}">${C.gbp(Math.abs(gap))}</span></div></div>` : ''}
-    ${sp.list.length > 1 ? `<div class="sep"></div><div class="eyebrow">Between your last checks</div>
-      <div>${sp.list.slice().reverse().map(x => `<div class="row${x.hasPay ? ' aside' : ''}"><div class="l"><b>${C.gbp(x.spent)}</b><small>${esc(C.fmtDM(x.from))} – ${esc(C.fmtDM(x.to))} · ${x.days} day${x.days === 1 ? '' : 's'}${x.hasPay ? ' · pay day' : ''}</small></div><div class="num tr">${C.gbp(x.perDay)}<div class="muted small">a day</div></div></div>`).join('')}</div>` : ''}
-    <div class="note">Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — retype the balance to bring it up to date.` : 'Read today.'}</div></div>`;
-}
-function aboutCard() {
-  const m = S.money, P = S.pay;
-  const counts = (PAY_ONLY
-    ? [[Object.keys(P.hours).length, 'pay day', ' with hours'], [P.fixed.length, 'line', ' every period'], [(P.rises || []).length, 'pay rise'], [Object.keys(P.actual || {}).length, 'payslip']]
-    : [[m.bills.length, 'bill'], [m.months.length, 'month'], [(m.savings.goals || []).length, 'saving goal'], [m.debts.length, 'debt'],
-      [S.house.length, 'house job'], [S.classic.length + S.mega.length, 'card'], [S.psm.length, 'magazine'], [S.games.length, 'game']])
-    .filter(([n]) => n).map(([n, w, more]) => `${n} ${w}${n === 1 ? '' : 's'}${more || ''}`).join(' · ');
-  return `<div class="card"><h2>About</h2>
-    <div class="row"><div class="l"><b>${esc(document.title)}</b><small>${storageOK ? 'Saving on this device.' : 'Not saving on this device.'}${pinIsSet() ? ' Encrypted.' : ''}</small></div></div>
-    <div class="row"><div class="l"><b>On this device</b><small>${counts || 'Nothing yet — restore a backup or start typing.'}</small></div></div>
-    <div class="row"><div class="l"><b>Storage</b><small>${storagePersisted === true
-      ? 'Marked as permanent, so the browser will not clear it to free up space.'
-      : storagePersisted === false
-        ? 'The browser may clear this if the phone runs short of space. Keep a backup.'
-        : 'Saved on this device.'}</small></div></div>
-    <div class="row"><div class="l"><b>Undo</b><small>The arrow in the header takes back the last change — ${PAY_ONLY ? 'a removed line' : 'a removed bill'}, a mistyped figure, even a reset — up to ${UNDO_MAX} steps, until the app is closed. Ctrl+Z on a keyboard.</small></div></div>
-    <div class="note">${SEED.title ? '' : "Built from Dec's Excel Stuff v2 — same rules, same figures. "}Tax and NI rates are 2026/27 (HMRC, England/Wales/NI); update them ${PAY_ONLY ? 'under' : 'in Pay →'} Payslip settings each April.</div></div>`;
-}
-function backupCard(heading, note) {
-  const age = S.backupOn ? C.daysBetween(S.backupOn, C.today()) : null;
-  return `<div class="card"><h2>${esc(heading)}</h2>
-    <div class="muted">${storageOK ? 'Changes save automatically on this device.' : 'Not saving on this device.'} A backup is a small file you can restore on any phone or after a reset.</div>
-    <div class="row"><div class="l"><b>Last backup</b><small>${age === null ? "You haven't downloaded one yet." :
-      esc(C.fmtD(S.backupOn)) + (age === 0 ? ' — today' : age === 1 ? ' — yesterday' : ` — ${age} days ago`)}</small></div></div>
-    <div class="btnrow"><button class="btn" data-act="export">Download backup</button><button class="btn ghost" data-act="copy">Copy backup</button>
-      <button class="btn ghost" data-act="import">Restore backup</button>
-      <button class="btn danger" data-act="reset">${SEED.generic ? 'Clear all data' : 'Reset to spreadsheet data'}</button></div>
-    <input type="file" accept=".json,application/json" id="importFile" hidden>
-    <div class="note">${note}</div></div>`;
 }
 function paySettings(p) {
   const P = S.pay, pa = p.paCheck;
@@ -309,19 +180,19 @@ function fixedList(p) {
     <div class="note">Allowance = taxed with pay · Sacrifice = off before tax and NI · After-tax = off net pay. On the next pay day: allowances ${C.gbp(p.allow)}, sacrifice ${C.gbp(p.sacr)}, after-tax ${C.gbp(p.after)}.</div>
     <div class="note">Leave both dates blank for something that has always been there. Add dates for anything that starts or stops — a tech scheme, a holiday purchase — and only the pay days it covers change. A date falling mid-period is split by day, ${SEED.title ? 'the way payroll does it' : 'which is exactly what payroll did to the pension in May'}, so to change an amount, end the old line the day before and start a new one.</div>`;
 }
-function tickList() {
-  const q = ui.search.trim().toLowerCase();
-  const match = s => !q || String(s).toLowerCase().includes(q);
-  if (ui.set === 'PSM' || ui.set === 'PSM demos') {
-    const rows = S.psm.map((p, i) => ({ p, i })).filter(({ p }) => match(`${p.issue} ${p.titles} ${p.released || ''}`));
-    return rows.map(({ p, i }) => `<div class="psm"><div><b>Issue ${esc(p.issue)}</b> <span class="muted small">${p.released ? esc(C.fmtM(p.released)) : ''}${p.demoNo != null && p.demoNo !== '' ? ' · demo ' + esc(p.demoNo) : ''}</span><div class="t">${esc(p.titles)}</div></div>
-      <button class="box ${p.mag ? 'on' : ''}" data-act="psm" data-i="${i}" data-k="mag" aria-pressed="${!!p.mag}" aria-label="Magazine ${esc(p.issue)}">MAG</button>
-      <button class="box ${p.demo ? 'on' : ''}" data-act="psm" data-i="${i}" data-k="demo" aria-pressed="${!!p.demo}" aria-label="Demo disc ${esc(p.issue)}">DISC</button></div>`).join('') || '<div class="empty">No matches.</div>';
-  }
-  const col = ui.set === 'Mega Evolution' ? 'mega' : 'classic';
-  const items = S[col].map((c, i) => ({ c, i })).filter(({ c }) => (col === 'mega' || c.set === ui.set) && match(`${c.no || ''} ${c.card}`));
-  return items.map(({ c, i }) => `<div class="tick ${c.have ? 'on' : ''}"><button class="box" data-act="tick" data-col="${col}" data-i="${i}" aria-pressed="${!!c.have}" aria-label="${esc(c.card)}">${c.have ? '✓' : ''}</button>
-    <div class="name" data-act="tick" data-col="${col}" data-i="${i}">${c.no ? `<span class="mono muted">${esc(c.no)}</span> ` : ''}${esc(c.card)}</div>
-    <button class="g ${c.grade ? 'has' : ''}" data-act="grade" data-col="${col}" data-i="${i}" aria-label="Grade for ${esc(c.card)}">${c.grade ? esc(c.grade) : 'grade'}</button></div>`).join('') || '<div class="empty">No matches.</div>';
-}
 
+/* What the buttons on the Pay screen do, by their data-act. */
+const PAY_ACTIONS = {
+  pick(d) { ui.payday = d.payday; ui.openYears[d.payday.slice(0, 4)] = true; render(false); },
+  yeartoggle(d) { ui.openYears[d.y] = !ui.openYears[d.y]; render(); },
+  hstep(d) { const h = S.pay.hours[d.payday] = S.pay.hours[d.payday] || {}; h[d.kind] = Math.max(0, C.r2(C.num(h[d.kind]) + (+d.d))); if (!h.ot && !h.sun) delete S.pay.hours[d.payday]; commit('the hours'); },
+  addYear() { const Y = S.pay.taxYears, last = Y[Y.length - 1];
+    Y.push(Object.assign({}, last, { from: (+String(last.from).slice(0, 4) + 1) + '-04-06' })); commit('adding a tax year');
+  },
+  delYear(d) { if (S.pay.taxYears.length > 1) { S.pay.taxYears.splice(+d.i, 1); removed('a tax year'); } },
+  addRise() { S.pay.rises.push({ from: '', salary: null, london: null, arrearsOn: '', otBackpay: true }); commit('adding a pay change'); },
+  riseLondon(d) { const r = S.pay.rises[+d.i]; if (!r || !isFinite(+d.v)) return; r.london = +d.v; commit('the London weighting rise'); },
+  delRise(d) { S.pay.rises.splice(+d.i, 1); removed('a pay change'); },
+  addFixed() { S.pay.fixed.push({ name: '', amount: null, treatment: 'After-tax', from: '', to: '' }); ui.editFixed = true; commit('adding an item'); },
+  delFixed(d) { const f = S.pay.fixed[+d.i]; S.pay.fixed.splice(+d.i, 1); removed(f && f.name || 'an item'); },
+};
