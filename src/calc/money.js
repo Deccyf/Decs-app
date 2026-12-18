@@ -42,7 +42,7 @@
     for (; out.length < n; k++) { const x = addMonths(anchor, k); if (x > from) out.push(x); }
     return out;
   }
-  function moneyCalc(m, tod, opt) {
+  function moneyCalc(m, tod, opt, paid) {
     tod = tod || today();
     opt = opt || { shift: 'exact', bankHols: false };
     const debts = m.debts || [];
@@ -102,18 +102,22 @@
     const anySkips = active.some(b => b.paidMonths < 12);
     const dated = active.filter(b => num(b.dueDay) >= 1);
     const byCat = Object.create(null); active.forEach(b => { byCat[b.category || 'Other'] = (byCat[b.category || 'Other'] || 0) + b.amt; });
+    /* A month's earnings are what was typed, or failing that what landed in it
+       by the pay schedule (monthPay), so a month need not be typed twice. */
     const months = (m.months || []).map(x => {
-      const has = x.earnings !== null && x.earnings !== undefined && x.earnings !== '';
+      const typed = x.earnings !== null && x.earnings !== undefined && x.earnings !== '';
+      const auto = !typed && paid && paid[x.month] != null ? r2(num(paid[x.month])) : null;
+      const earn = typed ? num(x.earnings) : auto, has = earn !== null;
       const out = has ? bills.filter(b => (b.started || '0000-00') <= x.month && (!b.ended || b.ended >= x.month)
         && !(b.skip || []).includes(+x.month.slice(5, 7)))
         .reduce((a, b) => a + (b.link ? billAmount(b, debts, x.month + '-01', m, opt) : b.amt), 0) : null;
-      const disp = has ? num(x.earnings) - out : null;
+      const disp = has ? earn - out : null;
       const pot = has ? Math.max(disp - num(m.buffer), 0) : null;
-      return { ...x, has, outgoings: out, disposable: disp, potential: pot, savedN: num(x.saved) };
+      return { ...x, earn, auto, has, outgoings: out, disposable: disp, potential: pot, savedN: num(x.saved) };
     });
     const byYear = {};
     months.forEach(x => { const y = x.month.slice(0, 4); const o = byYear[y] = byYear[y] || { year: y, earnings: 0, outgoings: 0, disposable: 0, potential: 0, saved: 0, savedE: 0, n: 0 };
-      if (x.has) { o.earnings += num(x.earnings); o.outgoings += x.outgoings; o.disposable += x.disposable; o.potential += x.potential; o.n++; o.savedE += x.savedN; }
+      if (x.has) { o.earnings += x.earn; o.outgoings += x.outgoings; o.disposable += x.disposable; o.potential += x.potential; o.n++; o.savedE += x.savedN; }
       o.saved += x.savedN; });
     // a rate compares like with like: savings from the months whose earnings are in
     Object.values(byYear).forEach(o => o.rate = o.earnings ? o.savedE / o.earnings : null);

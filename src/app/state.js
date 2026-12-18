@@ -156,6 +156,9 @@ const flowOpt = () => ({ shift: S.money.dueShift, bankHols: !!S.money.bankHols }
    want it on every redraw — ticking a card, opening a year — though it can only
    change when the pay settings or the date do. */
 let payMemo = { key: '', val: null };
+/* The money figures, with each month's take-home off the pay schedule for any
+   month whose earnings were not typed. */
+const moneyCalcNow = opt => C.moneyCalc(S.money, null, opt, C.monthPay(payCalcNow()));
 function payCalcNow() {
   const key = C.today() + JSON.stringify(S.pay);
   if (key !== payMemo.key) payMemo = { key, val: C.payCalc(S.pay) };
