@@ -3,7 +3,7 @@
    pay day and the saving goal nearest to done; the rest is under More. Every
    figure is worked out by the other screens' sums; this only picks from them. */
 function homeView() {
-  const m = C.moneyCalc(S.money, null, flowOpt()), p = payCalcNow();
+  const m = moneyCalcNow(flowOpt()), p = payCalcNow();
   const nx = p.rows[p.nextIdx] || null, tod = C.today();
   const fl = C.runway(S.money, p, flowOpt());
   const per = C.periodFlows(S.money, p, flowOpt(), 1)[0] || null;

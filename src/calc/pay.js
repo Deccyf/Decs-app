@@ -347,6 +347,22 @@
      figures set before its date — or after every change, for one with no date
      yet — leaving the change itself out. A rise typed as a percentage is that
      percentage of these. */
+  /* The take-home that landed in each month, off a payCalc result: the
+     payslip's figure where one was typed, the projection where not. Only pay
+     days already gone, and only months the schedule covers from their start:
+     a month with a pay day before the schedule begins would come out short,
+     so it is left to what is typed. Nothing at all without a salary. */
+  function monthPay(pc, tod) {
+    tod = tod || today();
+    const rows = (pc && pc.allRows) || [];
+    if (!rows.length || !(num(pc.basic) > 0)) return {};
+    const m0 = mkey(rows[0].payday);
+    const from = mkey(addDays(rows[0].payday, -28)) < m0 ? m0 : mkey(addMonths(m0 + '-01', 1));
+    const out = {};
+    rows.forEach(r => { const k = mkey(r.payday); if (r.payday <= tod && k >= from) out[k] = r2((out[k] || 0) + num(r.net)); });
+    return out;
+  }
+
   function payBefore(p, from, skipIdx) {
     const none = v => v === null || v === undefined || v === '';
     let salary = num(p.salary), london = num(p.london);

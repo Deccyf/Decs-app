@@ -3081,3 +3081,26 @@ test('bank feeds: a backup with links in it that do not hang together is tidied,
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
   assert.ok(await page.$('#fb_relay'), 'no relay: asks for one');
 });
+
+test('History fills an empty month\'s earnings from Pay, and a typed figure takes over until it is cleared', skip, async t => {
+  const data = JSON.parse(JSON.stringify(SAMPLE));
+  data.money.months = [{ month: '2026-07', earnings: null, saved: 100 }, { month: '2026-08', earnings: null, saved: 200 }];
+  const page = await open(t, { data, tab: 'money' });
+  await page.click('[data-act="moneyTab"][data-v="history"]'); await page.waitForTimeout(250);
+  const aug = () => page.$eval('[data-set="money.months.1.earnings"]', e => [e.value, e.placeholder]);
+  const [val, ph] = await aug();
+  assert.equal(val, '', 'nothing is written into the box');
+  const fromPay = await page.evaluate(() => C.monthPay(payCalcNow())['2026-08']);
+  assert.equal(+ph, fromPay, 'it shows what Pay says landed in August');
+  assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')), new RegExp(`Earnings £${fromPay.toLocaleString('en-GB', { minimumFractionDigits: 2 })} from Pay`));
+  await page.fill('[data-set="money.months.1.earnings"]', '3100'); await page.keyboard.press('Tab'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).money.months[1].earnings, 3100);
+  // newest first: August is the top row
+  assert.doesNotMatch((await page.$$eval('.mrow', rs => rs.map(r => r.textContent)))[0], /from Pay/, 'typed: the pay figure stands aside');
+  await page.fill('[data-set="money.months.1.earnings"]', ''); await page.keyboard.press('Tab'); await page.waitForTimeout(300);
+  assert.equal((await stored(page)).money.months[1].earnings, null);
+  assert.equal(+(await aug())[1], fromPay, 'cleared: back to the pay figure');
+  // the year's earnings in the table count both months off Pay
+  const both = await page.evaluate(() => { const p = C.monthPay(payCalcNow()); return p['2026-07'] + p['2026-08']; });
+  assert.match(await page.$eval('.table', e => e.textContent.replace(/\s+/g, ' ')), new RegExp(`2026\\s*£${Math.round(both).toLocaleString('en-GB')}`));
+});

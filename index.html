@@ -1159,6 +1159,22 @@ const C = (() => {
      figures set before its date — or after every change, for one with no date
      yet — leaving the change itself out. A rise typed as a percentage is that
      percentage of these. */
+  /* The take-home that landed in each month, off a payCalc result: the
+     payslip's figure where one was typed, the projection where not. Only pay
+     days already gone, and only months the schedule covers from their start:
+     a month with a pay day before the schedule begins would come out short,
+     so it is left to what is typed. Nothing at all without a salary. */
+  function monthPay(pc, tod) {
+    tod = tod || today();
+    const rows = (pc && pc.allRows) || [];
+    if (!rows.length || !(num(pc.basic) > 0)) return {};
+    const m0 = mkey(rows[0].payday);
+    const from = mkey(addDays(rows[0].payday, -28)) < m0 ? m0 : mkey(addMonths(m0 + '-01', 1));
+    const out = {};
+    rows.forEach(r => { const k = mkey(r.payday); if (r.payday <= tod && k >= from) out[k] = r2((out[k] || 0) + num(r.net)); });
+    return out;
+  }
+
   function payBefore(p, from, skipIdx) {
     const none = v => v === null || v === undefined || v === '';
     let salary = num(p.salary), london = num(p.london);
@@ -1212,7 +1228,7 @@ const C = (() => {
     for (; out.length < n; k++) { const x = addMonths(anchor, k); if (x > from) out.push(x); }
     return out;
   }
-  function moneyCalc(m, tod, opt) {
+  function moneyCalc(m, tod, opt, paid) {
     tod = tod || today();
     opt = opt || { shift: 'exact', bankHols: false };
     const debts = m.debts || [];
@@ -1272,18 +1288,22 @@ const C = (() => {
     const anySkips = active.some(b => b.paidMonths < 12);
     const dated = active.filter(b => num(b.dueDay) >= 1);
     const byCat = Object.create(null); active.forEach(b => { byCat[b.category || 'Other'] = (byCat[b.category || 'Other'] || 0) + b.amt; });
+    /* A month's earnings are what was typed, or failing that what landed in it
+       by the pay schedule (monthPay), so a month need not be typed twice. */
     const months = (m.months || []).map(x => {
-      const has = x.earnings !== null && x.earnings !== undefined && x.earnings !== '';
+      const typed = x.earnings !== null && x.earnings !== undefined && x.earnings !== '';
+      const auto = !typed && paid && paid[x.month] != null ? r2(num(paid[x.month])) : null;
+      const earn = typed ? num(x.earnings) : auto, has = earn !== null;
       const out = has ? bills.filter(b => (b.started || '0000-00') <= x.month && (!b.ended || b.ended >= x.month)
         && !(b.skip || []).includes(+x.month.slice(5, 7)))
         .reduce((a, b) => a + (b.link ? billAmount(b, debts, x.month + '-01', m, opt) : b.amt), 0) : null;
-      const disp = has ? num(x.earnings) - out : null;
+      const disp = has ? earn - out : null;
       const pot = has ? Math.max(disp - num(m.buffer), 0) : null;
-      return { ...x, has, outgoings: out, disposable: disp, potential: pot, savedN: num(x.saved) };
+      return { ...x, earn, auto, has, outgoings: out, disposable: disp, potential: pot, savedN: num(x.saved) };
     });
     const byYear = {};
     months.forEach(x => { const y = x.month.slice(0, 4); const o = byYear[y] = byYear[y] || { year: y, earnings: 0, outgoings: 0, disposable: 0, potential: 0, saved: 0, savedE: 0, n: 0 };
-      if (x.has) { o.earnings += num(x.earnings); o.outgoings += x.outgoings; o.disposable += x.disposable; o.potential += x.potential; o.n++; o.savedE += x.savedN; }
+      if (x.has) { o.earnings += x.earn; o.outgoings += x.outgoings; o.disposable += x.disposable; o.potential += x.potential; o.n++; o.savedE += x.savedN; }
       o.saved += x.savedN; });
     // a rate compares like with like: savings from the months whose earnings are in
     Object.values(byYear).forEach(o => o.rate = o.earnings ? o.savedE / o.earnings : null);
@@ -1887,7 +1907,7 @@ const C = (() => {
 
   return { r2, num, isDate, isMonth, addDays, addMonths, daysBetween, today, mkey, dow, fmtD, fmtDM, fmtDow, fmtM, fmtMs, ord, gbp, pct, rate,
     easter, bankHolidays, isBankHol, isWorkingDay, shiftDue, billDates, billEvents, runway, periodFlows,
-    payCalc, payBefore, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW,
+    payCalc, payBefore, monthPay, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW,
     feedBalance, feedOwed, feedAccount, feedHeld, feedPaying, feedEnds, FEED_HOLD_DAYS, feedMatchBills, feedPlaces, txnKey, txnName };
 })();
 /* ===== app: state, views, events =====
@@ -2049,6 +2069,9 @@ const flowOpt = () => ({ shift: S.money.dueShift, bankHols: !!S.money.bankHols }
    want it on every redraw — ticking a card, opening a year — though it can only
    change when the pay settings or the date do. */
 let payMemo = { key: '', val: null };
+/* The money figures, with each month's take-home off the pay schedule for any
+   month whose earnings were not typed. */
+const moneyCalcNow = opt => C.moneyCalc(S.money, null, opt, C.monthPay(payCalcNow()));
 function payCalcNow() {
   const key = C.today() + JSON.stringify(S.pay);
   if (key !== payMemo.key) payMemo = { key, val: C.payCalc(S.pay) };
@@ -2816,7 +2839,7 @@ function drawChart() {
   const c1 = cssVar('--brand', '#1F3A5F'), c2 = cssVar('--teal', '#2A9D8F');
   /* The scale goes up in round steps — £1k, £2k, £3k — rather than quarters
      of the biggest month, which printed "£2k" twice once they were rounded. */
-  const steps = 4, top = Math.max(...data.map(d => C.num(d.earnings)), 1) / steps;
+  const steps = 4, top = Math.max(...data.map(d => C.num(d.earn)), 1) / steps;
   const mag = Math.pow(10, Math.floor(Math.log10(top)));
   const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= top);
   const max = step * steps, gw = (W - padL - 6) / data.length;
@@ -2828,7 +2851,7 @@ function drawChart() {
   }
   data.forEach((d, i) => {
     const x0 = padL + i * gw + gw * 0.15, bw = gw * 0.32;
-    const he = (H - padT - padB) * C.num(d.earnings) / max, hd = (H - padT - padB) * Math.max(C.num(d.disposable), 0) / max;
+    const he = (H - padT - padB) * C.num(d.earn) / max, hd = (H - padT - padB) * Math.max(C.num(d.disposable), 0) / max;
     x.fillStyle = c1; x.fillRect(x0, H - padB - he, bw, he);
     x.fillStyle = c2; x.fillRect(x0 + bw + 2, H - padB - hd, bw, hd);
     x.fillStyle = ink; x.textAlign = 'center'; x.fillText(C.fmtMs(d.month), x0 + bw, H - 8);
@@ -2840,7 +2863,7 @@ function drawChart() {
    pay day and the saving goal nearest to done; the rest is under More. Every
    figure is worked out by the other screens' sums; this only picks from them. */
 function homeView() {
-  const m = C.moneyCalc(S.money, null, flowOpt()), p = payCalcNow();
+  const m = moneyCalcNow(flowOpt()), p = payCalcNow();
   const nx = p.rows[p.nextIdx] || null, tod = C.today();
   const fl = C.runway(S.money, p, flowOpt());
   const per = C.periodFlows(S.money, p, flowOpt(), 1)[0] || null;
@@ -3213,7 +3236,7 @@ const MONEY_SECTIONS = [{ v: 'now', l: 'Now' }, { v: 'bills', l: 'Bills' }, { v:
 const moneySwitcher = sec => `<div class="subnav">${segment('moneyTab', sec, MONEY_SECTIONS)}</div>`;
 const CATS = ['Housing', 'Utilities', 'Insurance', 'Transport', 'Phone', 'Subscriptions', 'Health & Fitness', 'Debt & Finance', 'Other'];
 function moneyView() {
-  const opt = flowOpt(), m = C.moneyCalc(S.money, null, opt), p = payCalcNow();
+  const opt = flowOpt(), m = moneyCalcNow(opt), p = payCalcNow();
   const fl = C.runway(S.money, p, opt);
   const sec = MONEY_SECTIONS.some(x => x.v === ui.moneyTab) ? ui.moneyTab : 'now';
   const section = { now: moneyNow, bills: moneyBills, saving: moneySaving, history: moneyHistory }[sec];
@@ -3450,10 +3473,10 @@ function moneyHistory(m) {
   h += `<div class="card"><h2>By year</h2><div class="tscroll"><table class="table"><tr><th>Year</th><th>Earnings</th><th>Bills</th><th>Disposable</th><th>Saved</th><th>Rate</th></tr>
       ${m.byYear.filter(y => y.n || y.saved).map(y => `<tr><td>${y.year}</td><td>${C.gbp(y.earnings, 0)}</td><td>${C.gbp(y.outgoings, 0)}</td><td>${C.gbp(y.disposable, 0)}</td><td>${C.gbp(y.saved, 0)}</td><td>${C.pct(y.rate)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No months filled in yet.</td></tr>'}</table></div>
       ${m.last12.length ? `<div class="chartwrap"><canvas id="chart" role="img" aria-label="Earnings and disposable income, month by month, for the last ${m.last12.length} months"></canvas></div><div class="chartkey"><span><i class="k-brand"></i>Earnings</span><span><i class="k-teal"></i>Disposable</span><span class="muted">last 12 months — swipe to see them all</span></div>` : ''}</div>`;
-  h += `<div class="card"><h2>Month by month</h2><div class="muted small">Type earnings and what you actually saved. Bills and disposable work themselves out.</div>
+  h += `<div class="card"><h2>Month by month</h2><div class="muted small">Type what you actually saved. Earnings come from Pay unless you type them, and bills and disposable work themselves out.</div>
       ${months.map(x => { const i = S.money.months.findIndex(q => q.month === x.month); return `<div class="mrow"><div class="mhead"><b>${esc(C.fmtM(x.month))}</b><span class="disp ${x.disposable < 0 ? 'neg' : ''}">${x.has ? C.gbp(x.disposable) : '<span class="muted semi">no earnings yet</span>'}</span></div>
-        <div class="mgrid">${field('Earnings', inp(`money.months.${i}.earnings`, x.earnings))}${field('Actually saved', signedInp(`money.months.${i}.saved`, x.saved))}</div>
-        ${x.has ? `<div class="note">Bills ${C.gbp(x.outgoings)} · potential savings ${C.gbp(x.potential)} (disposable minus the ${C.gbp(S.money.buffer, 0)} buffer)</div>` : ''}</div>`; }).join('') || '<div class="empty">No months yet.</div>'}
+        <div class="mgrid">${field('Earnings', inp(`money.months.${i}.earnings`, x.earnings, 'number', x.auto !== null ? `placeholder="${x.auto.toFixed(2)}"` : ''))}${field('Actually saved', signedInp(`money.months.${i}.saved`, x.saved))}</div>
+        ${x.has ? `<div class="note">${x.auto !== null ? `Earnings ${C.gbp(x.auto)} from Pay, type over it if that's wrong · ` : ''}Bills ${C.gbp(x.outgoings)} · potential savings ${C.gbp(x.potential)} (disposable minus the ${C.gbp(S.money.buffer, 0)} buffer)</div>` : ''}</div>`; }).join('') || '<div class="empty">No months yet.</div>'}
       <div class="btnrow">${ui.showAllMonths || hiddenMonths ? `<button class="btn ghost sm" data-act="toggle" data-key="showAllMonths">${ui.showAllMonths ? 'Show the last year' : `Show all months (${hiddenMonths} more)`}</button>` : ''}<button class="btn sm" data-act="addMonth">Add ${esc(C.fmtM(nextMonthKey()))}</button></div></div>`;
   return h;
 }

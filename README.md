@@ -199,6 +199,13 @@ counted once in the pay period and the stretch between balances it really left
 in. It stays on show, ticked, until the day it was expected, so it can be put
 back.
 
+**A month's earnings come off Pay.** In History, a month whose earnings box
+is empty counts the take-home that landed in it by the pay schedule
+(`monthPay`): the payslip's net where one was typed, the projection where not,
+only pay days already gone, and only months the schedule covers from their
+start. A typed figure always wins, and clearing it goes back to Pay's. The box
+shows Pay's figure greyed, so nothing is written into the data.
+
 **Bills.** A bill can have months off (`skip`, month numbers) for council tax
 over ten instalments or a gym frozen for winter, and a month it changes price
 each year (`review`), which nudges once a year until a new figure is typed or

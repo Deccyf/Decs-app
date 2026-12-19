@@ -1624,3 +1624,34 @@ test('where the money went is added up by who it went to, without bills or payin
   assert.equal(C.txnName('Corner Cafe'), 'Corner Cafe');
   assert.equal(C.txnName(''), 'Unknown');
 });
+
+/* ---------- a month's earnings off the pay schedule ---------- */
+
+test('the take-home that landed each month comes off the pay schedule, payslip figures first', () => {
+  const pc = C.payCalc(pay({ actual: { '2026-08-28': 2500 } }), '2026-09-09');
+  const paid = C.monthPay(pc, '2026-09-09');
+  const net = d => pc.allRows.find(r => r.payday === d).net;
+  assert.equal(paid['2026-08'], 2500, 'the payslip figure typed for 28 Aug');
+  // July has two pay days, the 3rd and the 31st, both on the projection
+  assert.equal(paid['2026-07'], C.r2(net('2026-07-03') + net('2026-07-31')), 'both pay days in a month, on the projection where none was typed');
+  assert.equal(paid['2026-09'], undefined, 'nothing yet for September: its pay day, the 25th, has not come');
+  assert.equal(C.monthPay(pc, '2026-09-25')['2026-09'], net('2026-09-25'), 'pay day itself counts, as the money is in first thing');
+  // the month the schedule starts in is left alone when a pay day before the schedule could fall in it
+  const first = pc.allRows[0].payday;
+  assert.equal(first.slice(0, 7) in paid, C.addDays(first, -28).slice(0, 7) < first.slice(0, 7));
+  assert.deepEqual(C.monthPay(C.payCalc(pay({ salary: null }), '2026-09-09'), '2026-09-09'), {}, 'no salary, no pay to count');
+});
+
+test('a month with no earnings typed counts the pay that landed in it; a typed figure wins', () => {
+  const m = { buffer: 300, bills: [{ name: 'Rent', amount: 800, dueDay: 1, started: '2024-01' }], debts: [],
+    months: [{ month: '2026-07', earnings: null, saved: 100 }, { month: '2026-08', earnings: 3000, saved: 200 }, { month: '2026-06', earnings: null, saved: 50 }] };
+  const r = C.moneyCalc(m, '2026-09-09', OPT, { '2026-07': 2600.4, '2026-08': 2500 });
+  const by = k => r.months.find(x => x.month === k);
+  assert.deepEqual([by('2026-07').earn, by('2026-07').auto, by('2026-07').disposable], [2600.4, 2600.4, 1800.4]);
+  assert.deepEqual([by('2026-08').earn, by('2026-08').auto, by('2026-08').earnings], [3000, null, 3000], 'typed, so the pay figure is not used');
+  assert.deepEqual([by('2026-06').has, by('2026-06').auto], [false, null], 'no pay figure for June either, so nothing');
+  const y = r.byYear.find(x => x.year === '2026');
+  assert.equal(y.earnings, 5600.4);
+  assert.equal(y.rate, 300 / 5600.4, 'the saving rate counts the months with earnings in');
+  assert.deepEqual(C.moneyCalc(m, '2026-09-09', OPT).months.map(x => x.has), [false, true, false], 'without the pay figures, only the typed month counts');
+});

@@ -20,7 +20,7 @@ function drawChart() {
   const c1 = cssVar('--brand', '#1F3A5F'), c2 = cssVar('--teal', '#2A9D8F');
   /* The scale goes up in round steps — £1k, £2k, £3k — rather than quarters
      of the biggest month, which printed "£2k" twice once they were rounded. */
-  const steps = 4, top = Math.max(...data.map(d => C.num(d.earnings)), 1) / steps;
+  const steps = 4, top = Math.max(...data.map(d => C.num(d.earn)), 1) / steps;
   const mag = Math.pow(10, Math.floor(Math.log10(top)));
   const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= top);
   const max = step * steps, gw = (W - padL - 6) / data.length;
@@ -32,7 +32,7 @@ function drawChart() {
   }
   data.forEach((d, i) => {
     const x0 = padL + i * gw + gw * 0.15, bw = gw * 0.32;
-    const he = (H - padT - padB) * C.num(d.earnings) / max, hd = (H - padT - padB) * Math.max(C.num(d.disposable), 0) / max;
+    const he = (H - padT - padB) * C.num(d.earn) / max, hd = (H - padT - padB) * Math.max(C.num(d.disposable), 0) / max;
     x.fillStyle = c1; x.fillRect(x0, H - padB - he, bw, he);
     x.fillStyle = c2; x.fillRect(x0 + bw + 2, H - padB - hd, bw, hd);
     x.fillStyle = ink; x.textAlign = 'center'; x.fillText(C.fmtMs(d.month), x0 + bw, H - 8);
