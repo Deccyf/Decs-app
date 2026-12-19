@@ -84,3 +84,92 @@
     if (typeof until !== 'string' || !isDate(until.slice(0, 10))) return null;
     return daysBetween(tod || today(), until.slice(0, 10));
   }
+  /* ---------- payments read from the bank ----------
+     The relay hands each payment out over as { id, date, amount, name,
+     pending }: amount is what left, as a size. These tie them to the bills,
+     so a bill that has gone ticks itself off, and add up the rest by where
+     the money went. */
+  // words that say nothing about who was paid
+  const TXN_STOP = ['ltd', 'limited', 'plc', 'the', 'and', 'for', 'from', 'payment', 'payments', 'direct', 'debit', 'card', 'bill', 'bills',
+    'ref', 'com', 'www', 'online', 'purchase', 'transfer', 'monthly', 'month', 'account', 'standing', 'order', 'visa', 'contactless', 'pos'];
+  const txnWords = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w) && !TXN_STOP.includes(w));
+  /* Who a payment went to, as a few letters that stay the same from month to
+     month: the payee's part of the description, without its reference numbers. */
+  const txnPayee = s => String(s || '').split(' · ')[0].toLowerCase().replace(/[^a-z]+/g, ' ').trim().slice(0, 24);
+  const txnKey = t => t.id ? 'i:' + t.id : `${t.date}|${r2(num(t.amount))}|${String(t.name || '').slice(0, 40)}`;
+  const FEED_EARLY_DAYS = 7;          // how long before the day it is expected a payment can be taken to be that bill
+  const FEED_LATE_DAYS = 4;           // and after it, for one that has been and gone
+  /* Which bills the payments read from the bank are. events are the bill
+     payments around today (C.billEvents from a fortnight back to a week on);
+     txns the payments out. A payment counts as a bill when it went to the name
+     on the bill (or the payee it went to last time) for about the amount, or
+     for exactly the amount: to the penny, or £100 or more, since a whole few
+     pounds spent somewhere else on the same week is too easily the same.
+     Payments for bills that have been already claim theirs first, so last
+     month's never ticks off this month's. Only a bill still to come is ticked
+     — one dated today or before is counted as gone already — and not one
+     ticked off before and taken back (refused, as "id|month"). Pending
+     payments count only if pendingOK: a booked balance has not got them in it.
+     Back come the ticks, the payees learnt, and the keys of every payment that
+     was a bill, which are not day-to-day spending. */
+  function feedMatchBills(events, txns, tod, opt) {
+    opt = opt || {};
+    tod = tod || today();
+    const refused = opt.refused || [], payees = Object.assign({}, opt.payees || {});
+    const list = (Array.isArray(txns) ? txns : []).filter(t => t && isDate(t.date) && num(t.amount) > 0 && (opt.pendingOK || !t.pending))
+      .map(t => ({ t, key: txnKey(t), payee: txnPayee(t.name) }));
+    const used = new Set(opt.used || []), bills = {}, ticks = [];
+    const evs = (Array.isArray(events) ? events : []).filter(e => e && e.id && isDate(e.date) && num(e.amount) > 0);
+    const past = evs.filter(e => e.early || e.date <= tod).sort((a, b) => a.date.localeCompare(b.date));
+    const coming = evs.filter(e => !e.early && e.date > tod && !refused.includes(e.id + '|' + e.mk)).sort((a, b) => a.date.localeCompare(b.date));
+    const pick = (e, from, to) => {
+      const words = txnWords(e.name), amt = r2(num(e.amount)), learnt = payees[e.id];
+      let best = null;
+      list.forEach(c => {
+        if (used.has(c.key) || c.t.date < from || c.t.date > to) return;
+        const diff = Math.abs(r2(num(c.t.amount)) - amt);
+        const named = (!!learnt && c.payee === learnt) || txnWords(c.t.name).some(x => words.some(w => x === w || (w.length >= 4 && x.length >= 4 && (x.startsWith(w) || w.startsWith(x)))));
+        const exact = diff < 0.005;
+        if (!(named && diff <= Math.max(1, amt * 0.1)) && !(exact && (Math.round(amt * 100) % 100 !== 0 || amt >= 100))) return;
+        const score = (named ? 2 : 0) + (exact ? 1 : 0), gap = Math.abs(daysBetween(e.due || e.date, c.t.date));
+        if (!best || score > best.score || (score === best.score && gap < best.gap)) best = { c, score, gap };
+      });
+      if (!best) return null;
+      used.add(best.c.key); bills[best.c.key] = e.name;
+      if (best.c.payee) payees[e.id] = best.c.payee;
+      return best.c;
+    };
+    past.forEach(e => { const d = e.due || e.date; pick(e, addDays(d, -FEED_EARLY_DAYS), addDays(d, FEED_LATE_DAYS)); });
+    coming.forEach(e => {
+      const c = pick(e, addDays(e.date, -FEED_EARLY_DAYS), tod);
+      if (c) ticks.push({ id: e.id, mk: e.mk, name: e.name, amount: e.amount, on: c.t.date > tod ? tod : c.t.date, key: c.key, pending: !!c.t.pending });
+    });
+    return { ticks, payees, bills };
+  }
+  /* Where the money went between two days: payments out added up by who they
+     went to, biggest first. Bills (by key) and paying off a card are left out:
+     neither is day-to-day spending, and the card's own spending is added in
+     from the card when it is linked. */
+  function feedPlaces(txns, from, to, skip) {
+    skip = skip || {};
+    const by = new Map();
+    let total = 0, count = 0;
+    (Array.isArray(txns) ? txns : []).forEach(t => {
+      if (!t || !isDate(t.date) || t.date < from || t.date > to || !(num(t.amount) > 0)) return;
+      if (skip[txnKey(t)] || /american express|\bamex\b/i.test(t.name || '')) return;
+      const k = txnPayee(t.name) || 'unknown';
+      const g = by.get(k) || { name: txnName(t.name), total: 0, count: 0, last: t.date };
+      g.total = r2(g.total + num(t.amount)); g.count++;
+      if (t.date >= g.last) { g.last = t.date; g.name = txnName(t.name); }
+      by.set(k, g); total = r2(total + num(t.amount)); count++;
+    });
+    return { places: [...by.values()].sort((a, b) => b.total - a.total || b.last.localeCompare(a.last)), total, count };
+  }
+  /* A bank's description made readable: the payee's part, without the card
+     numbers and references, and not in capitals. */
+  function txnName(s) {
+    let n = String(s || '').split(' · ')[0].replace(/\s+/g, ' ').trim();
+    n = n.replace(/\*[\w-]*$/, '').replace(/(\s+(\*|#)?[A-Z]*\d[\w*#/-]*)+$/i, '').replace(/[*#]+$/, '').trim() || n;
+    if (n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s&'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    return n.slice(0, 40) || 'Unknown';
+  }

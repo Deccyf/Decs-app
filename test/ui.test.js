@@ -2734,6 +2734,51 @@ test('bank feeds: after Pay now the bank balance keeps the payment off until it 
   assert.equal(m.balanceLog[m.balanceLog.length - 1].adj, -900, 'logged with the reading it left in, so it is not counted as spent');
 });
 
+test('bank feeds: a bill that has left the bank ticks itself off, and the rest shows where the money went', skip, async t => {
+  const txns = { transactions: [
+    { id: 'E1', date: '2026-09-08', amount: 168, currency: 'GBP', name: 'LEEDS CITY COUNCIL · CTAX 4471', pending: false },
+    { id: 'E2', date: '2026-09-07', amount: 42.1, currency: 'GBP', name: 'TESCO STORES 2231', pending: false },
+    { id: 'E3', date: '2026-09-08', amount: 3.8, currency: 'GBP', name: 'PRET A MANGER 0042', pending: false },
+    { id: 'E4', date: '2026-09-09', amount: 4.2, currency: 'GBP', name: 'PRET A MANGER 0042', pending: true },
+    { id: 'E5', date: '2026-09-02', amount: 780, currency: 'GBP', name: 'HOMES LETTINGS', pending: false },
+  ] };
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']), '/transactions': txns });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  const tx = relay.calls.find(c => c.path === '/transactions');
+  assert.deepEqual(tx.q, { account: 'acc-cur-0001', from: '2026-08-05' }, 'five weeks back, for the account being read');
+  let d = await stored(page);
+  const ct = d.money.bills.find(b => b.name === 'Council Tax');
+  assert.deepEqual(ct.gone, { '2026-09': '2026-09-08' }, 'due on the 14th, gone on the 8th');
+  assert.equal(d.feeds.bank.ticked['2|2026-09'], 'i:E1');
+  assert.ok(!d.money.bills.find(b => b.name === 'Rent').gone, 'rent was due on the 1st: claimed, not ticked');
+  assert.match(await page.$eval('#toast', e => e.textContent), /Council Tax has left Barclays Personal: ticked off/);
+  assert.match(await page.$eval('.ledger.ticks', e => e.textContent), /Council Tax.*left Barclays Personal 0?8\sSep/);
+  // where the rest went: bills left out
+  const went = await page.$eval('#went', e => e.textContent);
+  assert.match(went, /Tesco Stores.*£42\.10/); assert.match(went, /Pret A Manger2 payments.*£8\.00/);
+  assert.doesNotMatch(went.split('Latest payments')[0], /Council|Homes/);
+  assert.match(went, /£50\.10/);
+  // not this one after all: unticked, and it stays unticked when the bank is read again
+  await page.click('.ledger.ticks button.paid.on'); await settle(page);
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  d = await stored(page);
+  assert.ok(!d.money.bills.find(b => b.name === 'Council Tax').gone, 'left unticked');
+  assert.deepEqual(d.feeds.bank.refused, ['2|2026-09']);
+  assert.deepEqual(d.feeds.bank.ticked, {});
+  assert.equal(relay.calls.filter(c => c.path === '/transactions').length, 2, 'read again when refreshed by hand');
+});
+
+test('bank feeds: payments are read at most once an hour, and a bank that will not give them still gives the balance', skip, async t => {
+  let n = 0;
+  const relay = fakeRelay({ '/balances': () => bals(['XPCD', String(1000 - 10 * n++)]), '/transactions': { status: 502, body: { error: 'BANK_API_ERROR', message: 'Not supported' } } });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup, allow: /status of 502/ });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 1000);
+  assert.equal((await stored(page)).feeds.bank.txnAt, null, 'not read, so tried again next time');
+  assert.equal(await page.$('#went'), null);
+});
+
 test('bank feeds: a bank that does not say its overdraft limit has the one set here taken off', skip, async t => {
   const relay = fakeRelay({ '/balances': bals(['ITBD', '300.00'], ['ITAV', '740.00']) });   // £500 overdraft in it, £60 pending
   const link = BANK_LINK(); link.accounts[0].limit = null;

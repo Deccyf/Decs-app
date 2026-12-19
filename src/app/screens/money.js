@@ -23,7 +23,7 @@ function moneyView() {
 /* Now: what is free to spend before pay day, what the balance readings say has
    been spent, and what each pay period has left once its bills are out. */
 function moneyNow(m, fl, p, opt) {
-  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl)
+  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl) + feedWentCard(p)
     + `<div class="card">${detailsBlock('periods', 'The next pay periods, after bills', periodsHtml(p, opt))}
       ${detailsBlock('nowset', 'Buffer, overdraft and bill days', nowSettings())}</div>`;
 }
@@ -90,7 +90,7 @@ function stillToLeave(fl) {
               ${fl.amexOnPay ? `<div class="lrow">${day}<div class="ln"><b>AMEX cleared</b><small>card balance</small></div>
                 <div class="lv">-${C.gbp(fl.amexOnPay)}${small(run(-fl.amexOnPay))}</div></div>` : ''}` : ''); })()
     }</div>
-    <div class="note">Tick any that have already left your bank.</div></div>`;
+    <div class="note">${feedLinked('bank') ? `Each one ticks itself off when ${esc(feedBank('bank'))} shows it has gone. Tick one yourself if it left another way, or untick one the app got wrong.` : 'Tick any that have already left your bank.'}</div></div>`;
 }
 
 /* The credit card: what is owed on it, and Pay now for when it has been paid. */
@@ -317,7 +317,8 @@ function flowOptions() {
    has no tick at all. */
 function ledgerRow(e, runningBal, gone, tick) {
   const on = tick === true ? e.due : e.date;
-  const tags = tick === true ? '<span class="moved today">gone already</span>'
+  const seen = tick === true && feedLinked('bank') && (feedLinked('bank').ticked || {})[e.id + '|' + e.mk];
+  const tags = tick === true ? `<span class="moved today">${seen ? `left ${esc(feedBank('bank'))} ${esc(C.fmtDM(e.date))}` : 'gone already'}</span>`
     : (e.date === C.today() ? '<span class="moved today">today</span>' : '') + (e.moved ? `<span class="moved">${esc(e.why)} → moved</span>` : '')
       + (e.early ? '<span class="moved">left early</span>' : '');
   return `<div class="lrow${gone ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(on)])}</span>${+on.slice(8)}</div>

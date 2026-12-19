@@ -167,6 +167,53 @@ test('a bank wanting a detail a page cannot give is asked again as a background 
   assert.equal(bank.calls[1].headers['psu-ip-address'], undefined, 'the second time without');
 });
 
+test('payments out are read page by page, with only the date, amount and who they went to', async t => {
+  const W = await load();
+  const pages = {
+    '': { transactions: [
+      { entry_reference: 'E1', transaction_amount: { amount: '650.00', currency: 'GBP' }, credit_debit_indicator: 'DBIT', status: 'BOOK',
+        booking_date: '2026-12-01', creditor: { name: 'HOMES LETTINGS', postal_address: { street_name: 'Secret St' } }, remittance_information: ['RENT DEC'],
+        debtor_account: { iban: 'GB00SECRET1234' }, debtor: { name: 'Someone' } },
+      { entry_reference: 'E2', transaction_amount: { amount: '2400.00', currency: 'GBP' }, credit_debit_indicator: 'CRDT', status: 'BOOK', booking_date: '2026-11-28', debtor: { name: 'EMPLOYER' } },
+      { transaction_id: 'T3', transaction_amount: { amount: '-12.99', currency: 'GBP' }, status: 'PDNG', transaction_date: '2026-12-17', remittance_information: ['NETFLIX.COM'], merchant_category_code: '4899' },
+      { entry_reference: 'E4', transaction_amount: { amount: '30.00', currency: 'GBP' }, credit_debit_indicator: 'DBIT', status: 'CNCL', booking_date: '2026-12-02' },
+    ], continuation_key: 'page2' },
+    page2: { transactions: [
+      { entry_reference: 'E5', transaction_amount: { amount: '4.20', currency: 'GBP' }, credit_debit_indicator: 'DBIT', status: 'BOOK', value_date: '2026-12-10', creditor: { name: 'Corner Cafe' } },
+    ] },
+  };
+  const bank = fakeBank({ 'GET /accounts/acc-1111-2222/transactions': call => pages[call.url.searchParams.get('continuation_key') || ''] });
+  t.after(bank.restore);
+  const from = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
+  const r = await W.fetch(req('/transactions?account=acc-1111-2222&from=' + from), env());
+  assert.equal(r.status, 200);
+  const o = await r.json();
+  assert.deepEqual(o.transactions, [
+    { id: 'T3', date: '2026-12-17', amount: 12.99, currency: 'GBP', name: 'NETFLIX.COM', pending: true, mcc: '4899' },
+    { id: 'E5', date: '2026-12-10', amount: 4.2, currency: 'GBP', name: 'Corner Cafe', pending: false, mcc: null },
+    { id: 'E1', date: '2026-12-01', amount: 650, currency: 'GBP', name: 'HOMES LETTINGS · RENT DEC', pending: false, mcc: null },
+  ], 'payments out only, newest first, nothing about the account or the address');
+  assert.equal(o.from, from);
+  assert.equal(bank.calls.length, 2, 'followed the second page');
+  assert.equal(bank.calls[0].url.searchParams.get('date_from'), from);
+  assert.equal(bank.calls[1].url.searchParams.get('continuation_key'), 'page2');
+  assert.equal(bank.calls[0].headers['psu-ip-address'], '203.0.113.9', 'read with you there');
+  assert.ok(!JSON.stringify(o).includes('SECRET'), 'no account numbers or addresses passed on');
+});
+
+test('a read of payments goes back no further than 90 days, and needs an account and a date', async t => {
+  const W = await load();
+  const bank = fakeBank({ 'GET /accounts/acc-1111/transactions': { transactions: [] } });
+  t.after(bank.restore);
+  const r = await W.fetch(req('/transactions?account=acc-1111&from=2020-01-01'), env());
+  const o = await r.json();
+  const floor = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+  assert.equal(o.from, floor);
+  assert.equal(bank.calls[0].url.searchParams.get('date_from'), floor);
+  assert.equal((await W.fetch(req('/transactions?account=acc-1111'), env())).status, 400);
+  assert.equal((await W.fetch(req('/transactions?account=../x&from=2026-12-01'), env())).status, 400);
+});
+
 test('a link that has ended at the bank comes back as gone, with the reason', async t => {
   const W = await load();
   const bank = fakeBank({ 'GET /accounts/acc-9999/balances': { status: 401, body: { message: 'Session is expired', error: 'EXPIRED_SESSION' } } });

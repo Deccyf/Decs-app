@@ -1565,3 +1565,62 @@ test('a link says how many days it has left', () => {
   assert.equal(C.feedEnds(null, '2026-12-18'), null);
   assert.equal(C.feedEnds('soon', '2026-12-18'), null);
 });
+
+/* ------------------------------------------- payments read from the bank -- */
+const ev = (id, name, amount, date, extra = {}) => Object.assign({ id, name, amount, date, due: date, mk: date.slice(0, 7), early: false }, extra);
+const tx = (date, amount, name, extra = {}) => Object.assign({ id: name + date, date, amount, name, pending: false }, extra);
+
+test('a bill still to come ticks itself off when its payment has left, by name or by amount', () => {
+  const tod = '2026-12-18';
+  const events = [ev('r', 'Rent', 650, '2026-12-20'), ev('n', 'Netflix', 12.99, '2026-12-22'), ev('g', 'Gym', 25, '2026-12-21'), ev('p', 'Phone', 18.5, '2026-12-23')];
+  const txns = [tx('2026-12-17', 650, 'HOMES LETTINGS · RENT DEC'), tx('2026-12-17', 12.99, 'NETFLIX.COM'),
+    tx('2026-12-16', 25, 'TESCO STORES 2231'), tx('2026-12-18', 18.5, 'EE LIMITED')];
+  const r = C.feedMatchBills(events, txns, tod);
+  assert.deepEqual(r.ticks.map(t => [t.id, t.on]).sort(), [['n', '2026-12-17'], ['p', '2026-12-18'], ['r', '2026-12-17']],
+    'rent by amount (£100 or more), Netflix by name, the phone by amount to the penny');
+  assert.ok(!r.ticks.some(t => t.id === 'g'), 'a round £25 spent at Tesco is not the gym');
+  assert.equal(r.payees.n, 'netflix com', 'learns who Netflix is paid as');
+  assert.equal(r.bills[C.txnKey(txns[0])], 'Rent');
+});
+
+test('last month\'s payment never ticks off this month\'s, and an amount near enough needs the name', () => {
+  const tod = '2026-12-18';
+  // Spotify went on the 13th as expected; the next is not till January, out of reach
+  const events = [ev('s', 'Spotify', 11.99, '2026-12-13'), ev('w', 'Water', 32.4, '2026-12-19'), ev('c', 'Council tax', 148, '2026-12-24')];
+  const txns = [tx('2026-12-13', 11.99, 'SPOTIFY UK'), tx('2026-12-15', 11.99, 'SPOTIFY UK'),
+    tx('2026-12-17', 33.1, 'YORKSHIRE WATER'), tx('2026-12-17', 151, 'LEEDS CITY COUNCIL · CTAX REF 99812')];
+  const r = C.feedMatchBills(events, txns, tod);
+  assert.deepEqual(r.ticks.map(t => t.id).sort(), ['c', 'w'], 'water and council tax by name, a little out on the amount');
+  assert.equal(r.bills[C.txnKey(txns[0])], 'Spotify', 'the one that has been claims its own payment');
+  assert.ok(!r.bills[C.txnKey(txns[1])], 'a second Spotify payment is nobody\'s bill');
+  // too far out on the amount, even by name
+  assert.deepEqual(C.feedMatchBills([ev('w', 'Water', 32.4, '2026-12-19')], [tx('2026-12-17', 64.8, 'YORKSHIRE WATER')], tod).ticks, []);
+  // too long before the day
+  assert.deepEqual(C.feedMatchBills([ev('w', 'Water', 32.4, '2026-12-28')], [tx('2026-12-17', 32.4, 'YORKSHIRE WATER')], tod).ticks, []);
+});
+
+test('a payee learnt last time is enough, a tick taken back stays off, and pending payments wait for a balance that has them', () => {
+  const tod = '2026-12-18';
+  const phone = [ev('p', 'Phone', 18, '2026-12-21')];
+  const t = [tx('2026-12-17', 18, 'EE LIMITED Q55123')];
+  assert.deepEqual(C.feedMatchBills(phone, t, tod).ticks, [], 'a round £18 with nothing to go on');
+  assert.equal(C.feedMatchBills(phone, t, tod, { payees: { p: 'ee limited q' } }).ticks.length, 1, 'paid to the same payee as last time');
+  assert.deepEqual(C.feedMatchBills([ev('n', 'Netflix', 12.99, '2026-12-22')], [tx('2026-12-17', 12.99, 'NETFLIX.COM')], tod, { refused: ['n|2026-12'] }).ticks, []);
+  const pend = [tx('2026-12-18', 12.99, 'NETFLIX.COM', { pending: true })];
+  assert.deepEqual(C.feedMatchBills([ev('n', 'Netflix', 12.99, '2026-12-22')], pend, tod).ticks, []);
+  assert.equal(C.feedMatchBills([ev('n', 'Netflix', 12.99, '2026-12-22')], pend, tod, { pendingOK: true }).ticks[0].pending, true);
+  // one ticked off already (early) keeps its payment from the next bill along
+  const two = [ev('a', 'Netflix', 12.99, '2026-12-16', { early: true, due: '2026-12-22' }), ev('b', 'Netflix family', 12.99, '2026-12-23')];
+  assert.deepEqual(C.feedMatchBills(two, [tx('2026-12-16', 12.99, 'NETFLIX.COM')], tod).ticks, []);
+});
+
+test('where the money went is added up by who it went to, without bills or paying off the card', () => {
+  const txns = [tx('2026-12-17', 4.2, 'PRET A MANGER 1234'), tx('2026-12-15', 3.8, 'PRET A MANGER 5678'), tx('2026-12-16', 62.15, 'TESCO STORES 2231'),
+    tx('2026-12-14', 650, 'HOMES LETTINGS · RENT DEC'), tx('2026-12-12', 400, 'AMERICAN EXPRESS'), tx('2026-11-30', 9, 'OLD CAFE')];
+  const r = C.feedPlaces(txns, '2026-12-01', '2026-12-18', { [C.txnKey(txns[3])]: 'Rent' });
+  assert.deepEqual(r.places.map(p => [p.name, p.total, p.count]), [['Tesco Stores', 62.15, 1], ['Pret A Manger', 8, 2]]);
+  assert.equal(r.total, 70.15); assert.equal(r.count, 3);
+  assert.equal(C.txnName('AMZN Mktp UK*RT4YH12'), 'AMZN Mktp UK');
+  assert.equal(C.txnName('Corner Cafe'), 'Corner Cafe');
+  assert.equal(C.txnName(''), 'Unknown');
+});

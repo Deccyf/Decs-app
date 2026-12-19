@@ -292,6 +292,21 @@ holds the Worker's address, the link's session id and the account ids
   or five days pass: until then each reading still has the money in it, and
   taking the reading as it stands would put the whole card balance back into
   Safe to spend.
+- **Bills tick themselves off.** With the balance, at most once an hour
+  (`FEED_TXN_MS`), the app reads the payments out of the account for the last
+  five weeks (`/transactions` on the Worker: only date, amount and payee come
+  back). `C.feedMatchBills()` ties them to the bills: a payment to the name on
+  the bill (or the payee it went to last time, `feeds.bank.payees`) for about
+  the amount, or one for exactly the amount, if that is to the penny or £100 or
+  more. A bill still to come that has gone is ticked off as if by hand
+  (`bill.gone[month]`, dated the day it left), with an Undo; which payment was
+  which bill is kept in `feeds.bank.ticked`. One unticked, or undone, goes into
+  `feeds.bank.refused` and is left alone from then on. Pending payments count
+  only when the balance used has them in it.
+- **Where it went.** The rest of the payments, from the bank and the card, are
+  added up by payee since pay day (`C.feedPlaces()`), with bills and paying off
+  the card left out, on Money → Now. The last 300 are kept with the link
+  (`feeds.<slot>.seen`).
 - **An overdraft the bank leaves out.** Where the bank's account does not say
   its overdraft limit, the one set in the app comes off an available figure
   that has the overdraft in it.

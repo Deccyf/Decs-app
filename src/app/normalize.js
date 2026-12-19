@@ -226,6 +226,12 @@ function normalize() {
       x.figure = typeof x.figure === 'number' && isFinite(x.figure) ? x.figure : null;
       if (typeof x.how !== 'string') x.how = null;
       x.gone = x.gone === true;
+      // the payments read lately, and what the app made of them
+      if (typeof x.txnAt !== 'string' || isNaN(Date.parse(x.txnAt))) x.txnAt = null;
+      x.seen = (Array.isArray(x.seen) ? x.seen : []).map(feedSeenShape).filter(Boolean).slice(0, FEED_SEEN_MAX);
+      x.ticked = isObj(x.ticked) ? Object.fromEntries(Object.entries(x.ticked).filter(([k, v]) => /^[^|]+\|\d{4}-\d{2}$/.test(k) && typeof v === 'string')) : {};
+      x.refused = (Array.isArray(x.refused) ? x.refused : []).filter(v => typeof v === 'string' && /^[^|]+\|\d{4}-\d{2}$/.test(v)).slice(-FEED_REFUSED_MAX);
+      x.payees = isObj(x.payees) ? Object.fromEntries(Object.entries(x.payees).filter(([k, v]) => typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 24)])) : {};
     });
     const p = f.pending;
     if (!isObj(p) || !slots.includes(p.slot) || typeof p.state !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(p.state)

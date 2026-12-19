@@ -30,6 +30,10 @@ const FEED_BUSY_MS = 60 * 60 * 1000;      // a bank that says "too many": left a
 const FEED_TIMEOUT_MS = 25000;            // a bank can take a while to answer, but not for ever
 const FEED_CLAIM_MS = 60 * 60 * 1000;     // a link started this long ago and never finished is let go
 const FEED_POLL_MS = 4000;
+const FEED_TXN_MS = 60 * 60 * 1000;       // payments: read with the balance, but no more often than this
+const FEED_TXN_DAYS = 35;                 // and this far back: enough for the month's places and the bills either side of today
+const FEED_SEEN_MAX = 300;
+const FEED_REFUSED_MAX = 40;
 const FEED_GONE = ['EXPIRED_SESSION', 'REVOKED_SESSION', 'CLOSED_SESSION', 'SESSION_DOES_NOT_EXIST',
   'ACCOUNT_DOES_NOT_EXIST', 'ASPSP_ACCOUNT_NOT_ACCESSIBLE', 'WRONG_SESSION_STATUS'];
 // what is going on now: in memory only, like the Wi-Fi check's run
@@ -141,7 +145,17 @@ async function feedRefresh(slot, byHand) {
     const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit)
       : C.feedBalance(r.balances, acc.limit || C.num(S.money.overdraft));
     if (!pick) throw feedErr('NO_BALANCE', 'it sent no balance this app can use.');
-    feedApply(slot, now, pick, byHand);
+    /* The payments out, read along with it now and then. A bank that will not
+       give them still gives the balance, and they are tried again next time. */
+    let txns = null;
+    if (byHand || !now.txnAt || Date.now() - Date.parse(now.txnAt) >= FEED_TXN_MS) {
+      try {
+        const t = await relay(`/transactions?account=${encodeURIComponent(acc.uid)}&from=${C.addDays(C.today(), -FEED_TXN_DAYS)}`);
+        txns = (Array.isArray(t.transactions) ? t.transactions : []).map(feedSeenIn).filter(Boolean);
+      } catch (e) { if (feedGone(e)) throw e; }
+      if (feedLinked(slot) !== now) return;
+    }
+    feedApply(slot, now, pick, byHand, txns);
   } catch (e) {
     feedRun.err[slot] = e;
     const now = feedLinked(slot);
@@ -157,10 +171,11 @@ async function feedRefresh(slot, byHand) {
    reading, so it is stamped and logged even when it has not moved: that is
    what tells the spending sums nothing has been spent. The card's goes in
    unless a figure typed since is waiting for a payment to land. */
-function feedApply(slot, x, pick, byHand) {
+function feedApply(slot, x, pick, byHand, txns) {
   const m = S.money, tod = C.today();
   x.figure = pick.amount; x.how = pick.how; x.at = new Date().toISOString(); x.gone = false;
-  let label = null;
+  let label = null, ticked = [];
+  if (txns) { x.seen = txns.slice(0, FEED_SEEN_MAX); x.txnAt = x.at; }
   if (slot === 'bank') {
     const has = m.balance !== null && m.balance !== undefined && m.balance !== '';
     /* The card paid with Pay now and the money not yet out of the bank: the
@@ -176,13 +191,63 @@ function feedApply(slot, x, pick, byHand) {
       m.balance = pick.amount; balanceTyped();
       label = `the balance from ${x.bank}`;
     }
+    if (txns) ticked = feedTickBills(x, pick);
+    if (ticked.length) label = `ticking off ${ticked.map(t => t.name).join(', ')}`;
   } else {
     if (m.amexHold && !C.feedHeld(m.amexHold, pick.amount, tod)) { m.amexHold = null; label = `the card from ${x.bank}`; }
     if (!m.amexHold && C.r2(C.num(m.amex)) !== pick.amount) { m.amex = pick.amount; m.amexUndo = null; label = `the card from ${x.bank}`; }
   }
   if (label) feedCommit(label); else { quietSave(); softRender(); }
-  if (byHand) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
+  if (ticked.length) toast(`${feedList(ticked.map(t => t.name))} ${ticked.length === 1 ? 'has' : 'have'} left ${x.bank}: ticked off`, UNDO);
+  else if (byHand) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
 }
+const feedList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+/* Bills still to come whose payment the bank shows has left: ticked off, the
+   same as ticking them by hand, on the day the payment went (see
+   C.feedMatchBills). Which payment was which bill is kept, so a bill can say
+   where it was seen, its payee is known next month, and the payment is not
+   counted as day-to-day spending. Pending payments count only when the
+   balance has them in it. */
+function feedTickBills(x, pick) {
+  const m = S.money, tod = C.today(), opt = flowOpt();
+  x.ticked = x.ticked || {}; x.refused = x.refused || [];
+  // one ticked off here and since taken back, by its tick or by Undo, is left alone from then on
+  Object.keys(x.ticked).forEach(k => { const [id, mk] = k.split('|'), b = m.bills.find(y => y.id === id);
+    if (b && b.gone && b.gone[mk]) return;
+    delete x.ticked[k];
+    if (b && !x.refused.includes(k)) x.refused.push(k);
+  });
+  x.refused = x.refused.slice(-FEED_REFUSED_MAX);
+  const events = C.billEvents(m, C.addDays(tod, -21), C.addDays(tod, 10), opt);
+  const prior = Object.values(x.ticked);
+  const r = C.feedMatchBills(events, x.seen, tod, { refused: x.refused, payees: x.payees, used: prior, pendingOK: pick.how !== 'booked' });
+  x.payees = r.payees;
+  x.seen.forEach(t => { t.b = r.bills[C.txnKey(t)] || (prior.includes(C.txnKey(t)) ? true : undefined); if (!t.b) delete t.b; });
+  // only the last three months of ticks are worth keeping
+  const keep = C.mkey(C.addMonths(tod, -3));
+  x.ticked = Object.fromEntries(Object.entries(x.ticked).filter(([k]) => k.split('|')[1] >= keep));
+  x.refused = x.refused.filter(k => k.split('|')[1] >= keep);
+  const done = [];
+  r.ticks.forEach(t => {
+    const b = m.bills.find(y => y.id === t.id);
+    if (!b) return;
+    if (!isObj(b.gone)) b.gone = {};
+    if (b.gone[t.mk]) return;
+    b.gone[t.mk] = t.on < C.addDays(tod, -14) ? C.addDays(tod, -14) : t.on;
+    x.ticked[t.id + '|' + t.mk] = t.key;
+    done.push(t);
+  });
+  return done;
+}
+/* A payment as the relay sends it, and as it is kept: short names, since a
+   few hundred of them go into every save. */
+function feedSeenIn(t) {
+  if (!isObj(t) || !C.isDate(t.date) || !(typeof t.amount === 'number' && t.amount > 0 && isFinite(t.amount))) return null;
+  if (t.currency && t.currency !== 'GBP') return null;
+  return { id: typeof t.id === 'string' ? t.id.slice(0, 80) : null, date: t.date, amount: C.r2(t.amount),
+    name: typeof t.name === 'string' ? t.name.slice(0, 120) : null, pending: !!t.pending };
+}
+const feedSeenShape = t => { const x = feedSeenIn(t); if (x && t.b) x.b = typeof t.b === 'string' ? t.b.slice(0, 60) : true; return x; };
 /* A card figure typed, or cleared with Pay now, while the card is linked:
    it stands until the card shows the payment (see C.feedHeld). */
 function feedHoldCard() {
@@ -371,6 +436,29 @@ function feedLine(slot) {
     : ` The ${C.gbp(held.amt)} paid to the card stays off until ${esc(x.bank)} shows it, at most until ${esc(C.fmtDM(C.addDays(held.on, C.FEED_HOLD_DAYS)))}.`}</span>${x.gone
     ? '<button class="linkbtn" data-act="tab" data-tab="settings">Connect again</button>'
     : `<button class="linkbtn" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`}</div>`;
+}
+/* Money: where the money went since pay day, from the payments the bank and
+   the card have shown, bills and paying off the card left out. */
+function feedWentCard(p) {
+  if (PAY_ONLY) return '';
+  const links = ['bank', 'amex'].map(feedLinked).filter(x => x && x.seen && x.seen.length);
+  if (!links.length) return '';
+  const tod = C.today();
+  const paid = ((p && (p.allRows || p.rows)) || []).map(r => r.payday).filter(d => C.isDate(d) && d <= tod).sort().pop();
+  const from = paid && paid >= C.addDays(tod, -(FEED_TXN_DAYS - 1)) ? paid : C.addDays(tod, -30);
+  const all = [].concat(...links.map(x => x.seen)), skip = {};
+  all.forEach(t => { if (t.b) skip[C.txnKey(t)] = 1; });
+  const r = C.feedPlaces(all, from, tod, skip);
+  const recent = all.filter(t => t.date >= from).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25);
+  const row = g => `<div class="row"><div class="l"><b>${esc(g.name)}</b><small>${g.count} payment${g.count === 1 ? '' : 's'} · last ${esc(C.fmtDM(g.last))}</small></div><div class="num">${C.gbp(g.total)}</div></div>`;
+  return `<div class="card" id="went"><h2>Where it went<span class="hint">since ${esc(paid === from ? 'pay day' : C.fmtDM(from))}</span></h2>
+    ${r.count ? `<div class="flowhero"><div><div class="amt">${pence(C.gbp(r.total))}</div><div class="muted small">on ${r.count} payment${r.count === 1 ? '' : 's'} besides your bills, since ${esc(C.fmtDM(from))}</div></div></div>
+    <div class="places">${r.places.slice(0, 6).map(row).join('')}</div>
+    ${r.places.length > 6 ? detailsBlock('places', `${r.places.length - 6} more place${r.places.length - 6 === 1 ? '' : 's'}`, r.places.slice(6).map(row).join('')) : ''}`
+    : `<div class="muted">Nothing has left besides your bills since ${esc(C.fmtDM(from))}.</div>`}
+    ${detailsBlock('recent', 'Latest payments', `<div class="ledger">${recent.map(t => `<div class="lrow${t.b ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(t.date)])}</span>${+t.date.slice(8)}</div>
+      <div class="ln"><b>${esc(C.txnName(t.name))}</b><small>${t.b ? `bill${typeof t.b === 'string' ? ': ' + esc(t.b) : ''}` : ''}${t.pending ? `<span class="moved">pending</span>` : ''}</small></div><div class="lv">-${C.gbp(t.amount)}</div></div>`).join('')}</div>`)}
+    <div class="note">From the payments ${esc(links.map(x => x.bank).join(' and '))} ${links.length > 1 ? 'show' : 'shows'}, read at most once an hour. Bills and paying off the card are left out.</div></div>`;
 }
 /* Home: a link that has ended, or is about to. */
 function feedNudges(tod) {

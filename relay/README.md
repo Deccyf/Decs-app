@@ -18,7 +18,8 @@ Two things stop the app from talking to Enable Banking itself:
 
 So the Worker holds the key, signs each request, and passes back only what the
 app needs: the list of banks, the address to approve a link at, the accounts you
-approved, and their balances. It stores nothing about you, except the details
+approved, their balances, and the payments out of them lately (the date, the
+amount and who it went to, nothing more). It stores nothing about you, except the details
 of a link you have just approved, for half an hour, while the app collects them.
 Your bank login never goes near it: you approve the link on your bank's own site
 or app.
@@ -124,6 +125,11 @@ account; **Change account or disconnect** under Bank feeds picks another.
   payment (at most five days), rather than putting the old balance back. The
   payment stays off your bank balance the same way, until the bank shows it
   leaving.
+- **Bills tick themselves off.** Once an hour the app also reads the payments
+  out of your account. A bill still to come whose payment has already left is
+  ticked off in **Still to leave**, so it is not taken off twice; untick it if
+  the app picked the wrong payment and it leaves that one alone. The rest of the
+  payments, from the bank and the card, show under **Where it went**.
 - **Undo** still works on a balance that arrived from the bank, and a figure you
   type yourself is used until the next reading.
 - **A link lasts as long as the bank allows**, usually 90 or 180 days. Home says

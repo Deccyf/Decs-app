@@ -8,7 +8,8 @@
 
    So this holds the key, signs each request, and passes on only what the app
    needs: the list of banks, the start of a link, the bank's answer when you
-   come back from approving it, and an account's balances. It keeps nothing
+   come back from approving it, an account's balances, and the payments that
+   have left it lately (who to and how much, nothing else). It keeps nothing
    about you except, for half an hour after you approve a link, the details of
    that link waiting for the app to collect them.
 
@@ -58,6 +59,7 @@ const ROUTES = {
   'GET /callback': { run: callback },
   'GET /claim': { api: true, run: claim },
   'GET /balances': { api: true, run: balances },
+  'GET /transactions': { api: true, run: transactions },
   'POST /unlink': { api: true, run: unlink },
 };
 
@@ -172,6 +174,57 @@ async function balances(req, env, url) {
     currency: x.balance_amount ? x.balance_amount.currency : null,
     at: x.last_change_date_time || x.reference_date || null,
   })), at: new Date().toISOString() };
+}
+
+/* What has left an account since a date: the payments out, newest first, for
+   the app to tick bills off and to show where the money went. Money coming in
+   is left behind, and so is everything about a payment but its date, amount
+   and who it went to. A bank pages a long list: up to TXN_PAGES pages are
+   followed. */
+const TXN_PAGES = 8;
+const TXN_MAX_DAYS = 90;
+const TXN_SKIP = ['CNCL', 'RJCT', 'SCHD'];          // cancelled, bounced, or not yet gone
+async function transactions(req, env, url) {
+  const id = url.searchParams.get('account') || '';
+  if (!ID.test(id)) throw fail(400, 'BAD_REQUEST', 'No account.');
+  const today = new Date().toISOString().slice(0, 10);
+  let from = url.searchParams.get('from') || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || isNaN(Date.parse(from))) throw fail(400, 'BAD_REQUEST', 'No date to read from.');
+  const floor = new Date(Date.now() - TXN_MAX_DAYS * 86400000).toISOString().slice(0, 10);
+  if (from < floor) from = floor;
+  if (from > today) from = today;
+  let psu = psuHeaders(req), key = null, out = [], pages = 0;
+  do {
+    const path = `/accounts/${encodeURIComponent(id)}/transactions?date_from=${from}` + (key ? `&continuation_key=${encodeURIComponent(key)}` : '');
+    let r;
+    try { r = await eb(env, 'GET', path, { headers: psu }); }
+    catch (e) {
+      if (e.code !== 'PSU_HEADER_NOT_PROVIDED' && e.code !== 'PSU_HEADER_INVALID') throw e;
+      psu = {}; r = await eb(env, 'GET', path);
+    }
+    (r && Array.isArray(r.transactions) ? r.transactions : []).forEach(t => { const x = payment(t); if (x) out.push(x); });
+    key = r && typeof r.continuation_key === 'string' && r.continuation_key ? r.continuation_key : null;
+  } while (key && ++pages < TXN_PAGES);
+  out.sort((a, b) => b.date.localeCompare(a.date));
+  return { transactions: out, from, more: !!key, at: new Date().toISOString() };
+}
+/* One payment out, or null for money in and anything not to count. A bank
+   that leaves out the credit or debit marker writes money out as a minus. */
+function payment(t) {
+  if (!t || typeof t !== 'object' || TXN_SKIP.includes(t.status)) return null;
+  const amt = t.transaction_amount ? parseFloat(t.transaction_amount.amount) : NaN;
+  if (!isFinite(amt) || !amt) return null;
+  const ind = t.credit_debit_indicator;
+  if (ind === 'CRDT' || (!ind && amt > 0)) return null;
+  const date = [t.booking_date, t.value_date, t.transaction_date].find(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d));
+  if (!date) return null;
+  const words = [t.creditor && t.creditor.name, ...(Array.isArray(t.remittance_information) ? t.remittance_information : []),
+    t.bank_transaction_code && t.bank_transaction_code.description].filter(x => typeof x === 'string' && x.trim());
+  const name = words.length ? words.join(' · ').replace(/\s+/g, ' ').trim().slice(0, 120) : null;
+  const ref = [t.entry_reference, t.transaction_id].find(x => typeof x === 'string' && x);
+  return { id: ref ? ref.slice(0, 80) : null, date: date.slice(0, 10), amount: Math.round(Math.abs(amt) * 100) / 100,
+    currency: t.transaction_amount.currency || null, name, pending: t.status !== 'BOOK',
+    mcc: typeof t.merchant_category_code === 'string' ? t.merchant_category_code.slice(0, 4) : null };
 }
 
 /* Disconnecting in the app ends the link at Enable Banking too. */
