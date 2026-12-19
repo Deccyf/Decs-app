@@ -311,7 +311,7 @@ function feedRow(slot) {
   const f = S.feeds, def = FEED_SLOTS[slot], x = feedLinked(slot), p = f.pending && f.pending.slot === slot ? f.pending : null;
   const note = feedRun.note[slot] ? `<div class="banner mt8">${esc(feedRun.note[slot])}</div>` : '';
   const block = inner => `<div class="feedslot" data-slot="${slot}">${inner}${note}</div>`;
-  const head = (name, sub, btn) => `<div class="row feedrow" data-slot="${slot}"><div class="l"><b>${esc(name)}</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
+  const head = (name, sub, btn) => `<div class="row feedrow" data-slot="${slot}"><i class="ico">${svg(slot === 'amex' ? ICONS.card : ICONS.bank)}</i><div class="l"><b>${esc(name)}</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
   const starting = feedRun.starting === slot;
   if (p) return block(head(def.name, `Waiting for ${esc(p.bank)}: approve it there, then come back here.`)
     + `<div class="btnrow"><a class="btn teal" href="${esc(p.url)}" target="_blank" rel="noopener" data-act="feedGo">Go to ${esc(p.bank)}</a>

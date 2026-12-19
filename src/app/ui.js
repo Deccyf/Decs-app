@@ -1,6 +1,17 @@
 
 /* ---------- small html helpers ---------- */
-const tile = (cls, cap, val, sub) => `<div class="tile ${cls}"><div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div></div>`;
+const tile = (cls, cap, val, sub, icon = '', extra = '') => `<div class="tile ${cls}">${icon ? `<i class="ico">${icon}</i>` : ''}<div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div>${extra}</div>`;
+/* £1,342.18 with the pence a size down, the way a bank shows a balance: the
+   pounds are what is read at a glance. The words are unchanged. */
+const pence = s => String(s).replace(/(\.\d\d)$/, '<small class="p">$1</small>');
+/* Line icons, drawn on the same 24-unit grid as the tab bar's. */
+const ICONS = {
+  bank: 'M3 9.2 12 4l9 5.2M5 10.5v7M9.7 10.5v7M14.3 10.5v7M19 10.5v7M3.5 20h17',
+  card: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5zM3 10h18M7 15h3.5',
+  payday: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8.5 3v4M15.5 3v4M9 14.5l2 2 4-4',
+  saved: 'M4 16.5 9.5 11l3.5 3.5L20 7.5M15 7.5h5v5',
+  pots: 'M12 3.5 3.5 8l8.5 4.5L20.5 8zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5'
+};
 /* The label is tied to the first control in the field — its own id if it has
    one, a fresh one if not — so tapping the words focuses the box, and a screen
    reader names the box by them rather than by its placeholder. */
@@ -89,6 +100,7 @@ function showDialog({ title, body = '', ok = 'OK', cancel = 'Cancel', danger = f
     f.onsubmit = () => { const el = $('#dlgIn'); if (el) val = el.value.trim(); };
     d.addEventListener('close', done);
     d.returnValue = 'cancel';
+    f.classList.toggle('sheet', input === null);     // a plain question comes up from the bottom on a phone
     d.showModal();
     const el = $('#dlgIn'); if (el) { el.focus(); el.select(); }
   });

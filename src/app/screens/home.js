@@ -16,8 +16,8 @@ function homeView() {
     h += `<div class="banner bad"><b>Some saved data couldn't be read.</b> It has been kept to one side rather than saved over${saveFrozen ? ', and nothing is being saved until it is sorted' : ''} — restore your latest backup to get the figures back.</div>`;
   if (!storageOK)
     h += `<div class="banner bad"><b>This device isn't saving changes.</b> The browser refused — it may be out of space, or in a private window. Download a backup before you close the app; saving picks up again on its own once it can.</div>`;
-  h += homeAttention(m, p, fl, pots, tod);
   h += homeTiles(fl, per, nx, yr, pots, tod);
+  h += homeAttention(m, p, fl, pots, tod);
   h += homeWeek(fl, nx, tod);
   h += homePay(nx);
   h += homeSaving(pots);
@@ -68,24 +68,44 @@ function homeAttention(m, p, fl, pots, tod) {
   return h;
 }
 
-/* The four figures at the top. Only the first is in colour: it is the one
-   looked at every day, and four bright boxes all shouted at once. */
+/* The four figures at the top, laid out the way a bank's app opens: the one
+   looked at every day in colour, with the accounts it is worked from under
+   it, and the other three as a list. Only the first is in colour: four bright
+   boxes all shouted at once. */
 function homeTiles(fl, per, nx, yr, pots, tod) {
-  let h = '';
-  h += `<div class="tiles">
-      ${fl.hasBal
-      ? tile(fl.safe < 0 ? 'coral' : 'teal', 'Safe to spend', C.gbp(fl.safe, 0),
-          fl.safe > 0 && fl.perDay != null && fl.days > 0 ? C.gbp(fl.perDay, 0) + ' a day for ' + fl.days + ' day' + (fl.days === 1 ? '' : 's')
-            : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)))
-      : tile('teal', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
-          per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details')}
+  const hero = fl.hasBal
+    ? tile((fl.safe < 0 ? 'coral' : 'teal') + ' hero', 'Safe to spend', C.gbp(fl.safe, 0),
+        fl.safe > 0 && fl.perDay != null && fl.days > 0 ? C.gbp(fl.perDay, 0) + ' a day for ' + fl.days + ' day' + (fl.days === 1 ? '' : 's')
+          : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)), '', homeAccounts(tod))
+    : tile('teal hero', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
+        per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details');
+  return `<div class="tiles home">${hero}
       ${tile('plain', 'Next pay day', nx && S.pay.salary ? C.gbp(nx.net, 0) : '–', !S.pay.salary ? 'add your salary under Pay'
-      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '')}
-      ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0), yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '')}
+      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '', svg(ICONS.payday))}
+      ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0),
+        yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '', svg(ICONS.saved))}
       ${tile('plain', 'Savings less ' + (pots.withLong ? 'debt' : 'short-term debt'), C.gbp(pots.net, 0),
-      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet')}
+      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet', svg(ICONS.pots))}
     </div>`;
-  return h;
+}
+
+/* The balance and the card the figure above is worked from, each one tap
+   from the screen where it is typed or read: where a bank's app lists its
+   accounts. Read from the bank, it says when; typed, it says so. */
+function homeAccounts(tod) {
+  const row = (icon, name, sub, val, sec) => `<button class="hacc" data-act="tab" data-tab="money" data-sec="${sec}">
+      <i class="ico">${svg(icon)}</i><span class="hl"><b>${esc(name)}</b><small>${sub}</small></span><span class="hv">${val}</span></button>`;
+  const said = (slot, typedOn) => {
+    const x = feedLinked(slot), acc = x && feedAcc(x);
+    if (!x) return typedOn ? (typedOn === tod ? 'typed today' : 'typed ' + esc(C.fmtDM(typedOn))) : 'typed by you';
+    const ends = acc && acc.ends ? `••${esc(acc.ends)} · ` : '';
+    return ends + (x.gone ? 'link ended' : x.at ? 'updated ' + esc(feedWhen(x.at)) : 'linked');
+  };
+  let h = row(ICONS.bank, (feedLinked('bank') || {}).bank || 'Current account', said('bank', S.money.balanceOn),
+    pence(C.gbp(S.money.balance)), 'now');
+  if (feedLinked('amex') || C.num(S.money.amex) > 0)
+    h += row(ICONS.card, 'American Express', said('amex', null) + (C.num(S.money.amex) > 0 ? ' · to pay' : ''), pence(C.gbp(C.num(S.money.amex))), 'now');
+  return `<div class="haccs">${h}</div>`;
 }
 
 /* The next seven days, with pay day in its place if it falls inside them.

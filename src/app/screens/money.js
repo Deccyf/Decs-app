@@ -34,7 +34,7 @@ function moneyNow(m, fl, p, opt) {
 function flowCard(m, fl) {
   let h = `<div class="card"><h2>Free to spend<span class="hint">${fl.days} day${fl.days === 1 ? '' : 's'} to pay day</span></h2>`;
   if (fl.hasBal) {
-    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${C.gbp(fl.safe)}</div>
+    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${pence(C.gbp(fl.safe))}</div>
           <div class="muted small">until ${esc(C.fmtDow(fl.to))}${fl.overdraft ? ', using your ' + C.gbp(fl.overdraft, 0) + ' overdraft' : ''}${fl.buffer ? ', with ' + C.gbp(fl.buffer, 0) + ' kept back' : ''}</div></div>
         ${fl.perDay != null && fl.safe > 0 ? `<div class="per"><b>${C.gbp(fl.perDay)}</b>a day</div>` : ''}</div>
         <div class="sparkwrap">${sparkline(fl.series, fl.overdraft)}</div>`;
@@ -187,7 +187,7 @@ function moneySaving(m) {
   /* --- 4c. the savings pot, and the list it has to stretch across --- */
   const sv = C.savingsCalc(S.money.savings, m.debts, null, S.money.netLongTerm);
   h += `<div class="card"><h2>Savings pot${sv.monthly ? `<span class="hint">${C.gbp(sv.monthly)} a month going in</span>` : ''}</h2>
-      <div class="flowhero"><div><div class="amt">${C.gbp(sv.balance)}</div>
+      <div class="flowhero"><div><div class="amt">${pence(C.gbp(sv.balance))}</div>
         <div class="muted small">put away${sv.goals.length ? ` · the list comes to ${C.gbp(sv.wanted, 0)}` : ''}</div></div></div>
       <div class="btnrow"><button class="btn teal" data-act="savMove" data-d="1">Add</button><button class="btn ghost" data-act="savMove" data-d="-1">Take out</button></div>
       <div class="grid2 mt10">${field('Going in each month', inp('money.savings.monthly', S.money.savings.monthly, 'number', 'placeholder="0"'))}</div>
@@ -403,7 +403,7 @@ function spendCard(sp, fl) {
   const gap = likely === null ? null : C.r2(fl.safe - likely);
   return `<div class="card"><h2>Day-to-day spending${avg != null && avg > 0 ? `<span class="hint">${C.gbp(avg)} a day</span>` : ''}</h2>
     <div class="muted small mb4">Worked out from your balance readings — what the bills and pay can't account for is what you spent.</div>
-    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${C.gbp(Math.abs(w.spent))}</div>
+    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${pence(C.gbp(Math.abs(w.spent)))}</div>
       <div class="muted small">${w.spent < 0 ? 'more came in than expected' : 'spent'} between ${esc(C.fmtDM(w.from))} and ${esc(C.fmtDM(w.to))}</div></div>
       <div class="per"><b>${C.gbp(Math.abs(w.perDay))}</b>a day</div></div>
     ${likely !== null ? `<div class="results">

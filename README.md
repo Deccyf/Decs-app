@@ -354,6 +354,16 @@ the longer explanations are folded: `detailsBlock()` for a section, `howTo()`
 for a small "How this works" under a card. Folds stay as left while the app is
 open.
 
+**It looks like a bank's app.** Home opens on one card in colour, Safe to
+spend, with the accounts it is worked from listed under it (the current account
+and the Amex card, each saying whether it was read from the bank or typed, and
+when), then the other headline figures as a list of rows with icons. Amounts
+show the pence a size down (`pence()`), labels are in sentence case rather than
+capitals, buttons are pills, the section switchers are a grey track with the
+chosen one lifted out, and a plain yes-or-no question comes up from the bottom
+of a phone's screen; one with a box to type in stays in the middle, where the
+keyboard cannot cover it.
+
 **Undo is general.** `commit()` snapshots the state before each change, and the
 arrow in the header (or Ctrl+Z, Ctrl+Shift+Z to redo) puts the previous snapshot
 back whole — a removed bill, a mistyped figure, a reset, a backup restored over

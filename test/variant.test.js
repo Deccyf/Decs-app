@@ -143,7 +143,7 @@ test('what the August app stored opens with nothing lost, under the same key', s
 test('his figures are his: plain time on a Sunday, each pay day taxed on its own', skip, async t => {
   const page = await open(t);
   const card = await page.$eval('#view .card', c => c.innerText.replace(/\s+/g, ' '));
-  assert.match(card, /NEXT PAY DAY ?NEXT 20 Nov 2026/);
+  assert.match(card, /Next pay day ?NEXT 20 Nov 2026/i);
   assert.match(card, /Overtime pay £123\.96/, '6 hours at £20.66');
   assert.match(card, /Sunday pay £154\.95/, '7.5 hours at the same £20.66, and called what his seed calls it');
   assert.doesNotMatch(card, /Sunday premium/);
