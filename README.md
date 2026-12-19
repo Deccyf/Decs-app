@@ -266,6 +266,14 @@ A reading that is not a real day, or is dated after today, is left out.
 
 ## Bank feeds
 
+**Put away for now.** The relay is written for Enable Banking, whose banks are
+EU and Nordic only: no UK bank, so neither the current account nor the
+American Express card can be linked through it. Settings leaves the Bank feeds
+card out until a relay is set (`feedsShown()` in `feeds.js`); open the app with
+`?feeds` on its address to set one up. Everything below still works once a
+relay that reaches the banks is in place: swapping the relay's calls to a
+provider that covers UK banks is the missing piece.
+
 The current account balance and the American Express balance can come from the
 banks themselves, by open banking, instead of being typed. Settings → Bank feeds
 links each one; from then on the app reads both whenever it is opened or brought

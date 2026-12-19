@@ -4275,6 +4275,10 @@ const feedRun = { busy: {}, tried: {}, wait: {}, err: {}, note: {}, claiming: fa
   health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false, edit: {}, pulling: false, planSent: null, pushBusy: false };
 
 const feedsOn = () => !PAY_ONLY && !!S && !!S.feeds && !!S.feeds.relay;
+/* Put away for now: Enable Banking, which the relay is written for, reaches no
+   UK banks. Settings shows the card only once a relay is set, or with ?feeds
+   on the app's address to set one up. */
+const feedsShown = () => feedsOn() || /[?&]feeds(?:[=&]|$)/.test(location.search);
 function feedLinked(slot) { return feedsOn() && isObj(S.feeds[slot]) ? S.feeds[slot] : null; }
 const feedBank = slot => (feedLinked(slot) || {}).bank || FEED_SLOTS[slot].fallback;
 const feedAcc = x => x.accounts.find(a => a.uid === x.account) || x.accounts[0];
@@ -4727,7 +4731,7 @@ function feedsKeep(incoming, mine) {
 /* ---------- what the screens show ---------- */
 /* Settings: the relay, and a row for each link. */
 function feedsCard() {
-  if (PAY_ONLY) return '';
+  if (PAY_ONLY || !feedsShown()) return '';
   const f = S.feeds;
   let h = `<div class="card" id="feeds"><h2>Bank feeds<span class="hint">${feedsOn() && (f.bank || f.amex) ? 'on' : 'off'}</span></h2>
     <div class="muted">Your bank balance and your American Express card, read from the banks through open banking, so they keep themselves up to date.</div>`;

@@ -58,7 +58,7 @@ async function goTab(page, tab) {
   if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`.subnav [data-act="moreTab"][data-v="${tab}"]`); }
   else await page.click(`.tabs button[data-tab="${tab}"]`);
 }
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false, local = false } = {}) {
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false, local = false, feeds = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, hasTouch: touch });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
@@ -67,7 +67,8 @@ async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = nul
   page.on('pageerror', e => errors.push(String(e.message)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   // a passkey wants a real host name: 127.0.0.1 will not do, localhost will
-  await page.goto((local ? origin.replace('127.0.0.1', 'localhost') : origin) + '/index.html');
+  // ?feeds shows the Bank feeds card before a relay is set: it is put away otherwise
+  await page.goto((local ? origin.replace('127.0.0.1', 'localhost') : origin) + '/index.html' + (feeds ? '?feeds' : ''));
   if (data) await page.evaluate(d => localStorage.setItem('decs-stuff-v1', JSON.stringify(d)), data);
   await page.reload();
   await page.waitForSelector('#view .card, #view .banner', { timeout: 5000 });
@@ -859,7 +860,7 @@ test('the gear opens Settings: theme, PIN, backup and what is on the device', sk
     'Home no longer carries the settings card');
   await page.click('#settingsBtn'); await page.waitForTimeout(250);
   const heads = await page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(heads, ['Appearance', 'Bank feeds', 'PIN lock', 'Backup', 'About']);
+  assert.deepEqual(heads, ['Appearance', 'PIN lock', 'Backup', 'About'], 'Bank feeds is put away until a relay is set');
   assert.ok(await page.$eval('#settingsBtn', e => e.classList.contains('on')), 'the gear shows it is open');
   assert.equal(await page.$$eval('.tabs button.on', e => e.length), 0, 'no bottom tab is lit');
 
@@ -2654,7 +2655,7 @@ const settle = page => page.waitForTimeout(400);
 
 test('bank feeds: the relay address is tidied up, checked, and a wrong one refused', skip, async t => {
   const relay = fakeRelay({ '/health': { ok: true, checks: [{ ok: true, text: 'Application ID is set' }] } });
-  const page = await open(t, { setup: relay.setup });
+  const page = await open(t, { setup: relay.setup, feeds: true });
   await page.click('#settingsBtn'); await page.waitForTimeout(200);
   assert.match(await page.$eval('#feeds', e => e.textContent), /Bank feedsoff/);
   assert.ok(await page.$('#feeds details[data-key="feedsetup"]'), 'how to set it up is there, folded');
@@ -3065,12 +3066,26 @@ test('bank feeds: disconnecting ends the link at the bank and leaves the figures
   assert.match(await page.$eval('.feedline', e => e.textContent), /Typed by you\.Read it from your bank/);
 });
 
+test('bank feeds are put away: no card in Settings until ?feeds or a relay already set', skip, async t => {
+  const relay = fakeRelay();
+  const page = await open(t, { setup: relay.setup });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.equal(await page.$('#feeds'), null, 'nothing to set up: no card');
+  await page.goto(origin + '/index.html?feeds'); await page.waitForSelector('#view .card');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#fb_relay'), '?feeds: asks for a relay');
+  await page.fill('#fb_relay', 'decs-bank.test.workers.dev'); await page.press('#fb_relay', 'Tab'); await settle(page);
+  await page.goto(origin + '/index.html'); await page.waitForSelector('#view .card');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#feeds'), 'once a relay is set, the card stays');
+});
+
 test('bank feeds: a backup with links in it that do not hang together is tidied, not trusted', skip, async t => {
   const bad = withFeeds({ relay: 'javascript:alert(1)', bank: { session: 'x', accounts: [{ uid: 7 }] },
     amex: AMEX_LINK({ account: 'not-one-of-its-own', figure: 'lots', at: 'whenever' }),
     pending: { slot: '__proto__', state: 'Zq8x0aB3cD4eF5gH6iJ7kL', url: 'https://x', at: '2026-09-09T08:00:00Z' } },
     { amexHold: { was: 'some', on: '2026-09-09' } });
-  const page = await open(t, { data: bad });
+  const page = await open(t, { data: bad, feeds: true });
   const s = await stored(page);
   assert.equal(s.feeds.relay, null);
   assert.equal(s.feeds.bank, null, 'no account it can read');

@@ -1,5 +1,10 @@
 # Bank feeds: the relay
 
+> **Enable Banking reaches no UK banks.** Its list covers EU and Nordic
+> countries only, so a UK current account or a UK American Express card cannot
+> be linked through this relay. The app keeps Bank feeds out of Settings for
+> that reason; see the main README.
+
 The app can read your current account balance and your American Express
 balance straight from the banks, through open banking, instead of you typing
 them in. This folder holds the small piece that makes that possible: a
