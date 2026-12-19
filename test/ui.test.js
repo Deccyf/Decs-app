@@ -2898,6 +2898,64 @@ test('bank feeds: pulling down from the top of Home reads every link again', ski
   assert.equal(await page.$eval('#ptr', e => e.hidden), true, 'and the arrow goes once it is done');
 });
 
+/* The phone's side of Web Push, which headless Chromium has no push service
+   for: permission granted, and a subscription handed back. */
+const pushPhone = relay => async page => {
+  await relay.setup(page);
+  await page.addInitScript(() => {
+    window.__subs = 0;
+    Notification.requestPermission = async () => 'granted';
+    const sub = { toJSON: () => ({ endpoint: 'https://push.example.net/send/abc', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } }), unsubscribe: async () => true };
+    const reg = { pushManager: { getSubscription: async () => (window.__subs ? sub : null), subscribe: async o => { window.__subs++; window.__key = o.applicationServerKey.length; return sub; } } };
+    Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve(reg) });
+    ServiceWorkerContainer.prototype.getRegistration = async () => reg;
+  });
+};
+test('bank feeds: the morning summary is turned on in Settings, and kept up to date with the figures', skip, async t => {
+  let planStatus = 200;
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']), '/push/key': { key: 'B' + 'A'.repeat(86) },
+    '/push/subscribe': { id: 'p'.repeat(32), sent: true }, '/push/plan': () => planStatus === 200 ? { ok: true } : { status: 404, body: { error: 'PUSH_UNKNOWN', message: 'No such subscription' } },
+    '/push/unsubscribe': { ok: true } });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: pushPhone(relay), allow: /status of 404/ });
+  await settle(page);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /Morning summaryA notification at 8am/);
+  await page.click('[data-act="pushOn"]');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('decs-stuff-v1')).feeds.push, null, { timeout: 5000 });
+  assert.deepEqual((await stored(page)).feeds.push, { id: 'p'.repeat(32), on: '2026-09-09' });
+  assert.equal(await page.evaluate(() => window.__key), 65, 'subscribed with the relay\'s key');
+  const sub = relay.calls.find(c => c.path === '/push/subscribe').body;
+  assert.equal(sub.subscription.endpoint, 'https://push.example.net/send/abc');
+  assert.equal(sub.plan.on, '2026-09-09'); assert.equal(sub.plan.payday, '2026-09-25');
+  assert.equal(sub.plan.account, 'acc-cur-0001', 'the balance is the bank\'s own, read today: the relay may read it again');
+  assert.equal(sub.plan.type, 'XPCD'); assert.equal(sub.plan.bank, 1000);
+  assert.ok(sub.plan.bills.some(b => b.n === 'Council Tax' && b.d === '2026-09-14' && b.a === 168));
+  assert.match(await page.$eval('#toast', e => e.textContent), /one is on its way now/);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /On: at 8am each day/);
+  // a change to the figures goes to the relay a moment later, once
+  await goTab(page, 'money'); await unfold(page, 'nowset');
+  await page.fill('[data-set="money.buffer"]', '500'); await page.press('[data-set="money.buffer"]', 'Tab');
+  await page.waitForTimeout(3200);
+  const plans = relay.calls.filter(c => c.path === '/push/plan');
+  assert.equal(plans.length, 1);
+  assert.equal(plans[0].body.id, 'p'.repeat(32));
+  assert.equal(plans[0].body.plan.safe, sub.plan.safe - 200, 'the bigger buffer is in it');
+  // a relay that has lost it says so
+  planStatus = 404;
+  await page.fill('[data-set="money.buffer"]', '400'); await page.press('[data-set="money.buffer"]', 'Tab');
+  await page.waitForTimeout(3200);
+  assert.equal((await stored(page)).feeds.push.lost, true);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /lost it.*Turn on again/);
+  // and off
+  planStatus = 200;
+  await page.click('[data-act="pushOn"]');
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('decs-stuff-v1')).feeds.push.lost, null, { timeout: 5000 });
+  await page.click('[data-act="pushOff"]'); await settle(page);
+  assert.equal((await stored(page)).feeds.push, null);
+  assert.deepEqual(relay.calls.filter(c => c.path === '/push/unsubscribe').map(c => c.body), [{ id: 'p'.repeat(32) }]);
+});
+
 test('bank feeds: a bank that does not say its overdraft limit has the one set here taken off', skip, async t => {
   const relay = fakeRelay({ '/balances': bals(['ITBD', '300.00'], ['ITAV', '740.00']) });   // £500 overdraft in it, £60 pending
   const link = BANK_LINK(); link.accounts[0].limit = null;

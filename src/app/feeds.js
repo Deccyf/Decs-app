@@ -38,7 +38,7 @@ const FEED_GONE = ['EXPIRED_SESSION', 'REVOKED_SESSION', 'CLOSED_SESSION', 'SESS
   'ACCOUNT_DOES_NOT_EXIST', 'ASPSP_ACCOUNT_NOT_ACCESSIBLE', 'WRONG_SESSION_STATUS'];
 // what is going on now: in memory only, like the Wi-Fi check's run
 const feedRun = { busy: {}, tried: {}, wait: {}, err: {}, note: {}, claiming: false, claimT: null, claimUntil: 0,
-  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false, edit: {}, pulling: false };
+  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false, edit: {}, pulling: false, planSent: null, pushBusy: false };
 
 const feedsOn = () => !PAY_ONLY && !!S && !!S.feeds && !!S.feeds.relay;
 function feedLinked(slot) { return feedsOn() && isObj(S.feeds[slot]) ? S.feeds[slot] : null; }
@@ -123,6 +123,7 @@ function feedWhen(iso) {
 /* ---------- reading ---------- */
 function feedWake(fromUser) {
   if (!feedsOn() || document.hidden) return;
+  feedPlanSoon();
   if (S.feeds.pending) { if (fromUser) feedRun.claimUntil = Date.now() + 3 * 60 * 1000; feedClaim(); }
   Object.keys(FEED_SLOTS).forEach(k => {
     const x = feedLinked(k);
@@ -142,9 +143,10 @@ async function feedRefresh(slot, byHand) {
     const now = feedLinked(slot);
     if (!now || now.session !== x.session || now.account !== acc.uid) return;      // changed while it was out
     // a bank that does not say its overdraft limit: the one set here, which is the one the app adds back
-    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit)
-      : C.feedBalance(r.balances, acc.limit || C.num(S.money.overdraft));
+    const lim = acc.limit || C.num(S.money.overdraft);
+    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit) : C.feedBalance(r.balances, lim);
     if (!pick) throw feedErr('NO_BALANCE', 'it sent no balance this app can use.');
+    pick.off = pick.how === 'less overdraft' ? Math.abs(lim) : 0;     // so the relay can read it the same way in the morning
     /* The payments out, read along with it now and then. A bank that will not
        give them still gives the balance, and they are tried again next time. */
     let txns = null;
@@ -175,7 +177,7 @@ async function feedRefresh(slot, byHand) {
 function feedApply(slot, x, pick, byHand, txns) {
   const m = S.money, tod = C.today();
   if (!midEdit()) feedRun.edit[slot] = false;
-  x.figure = pick.amount; x.how = pick.how; x.at = new Date().toISOString(); x.gone = false;
+  x.figure = pick.amount; x.how = pick.how; x.type = pick.type || null; x.off = pick.off || 0; x.at = new Date().toISOString(); x.gone = false;
   let label = null, ticked = [];
   if (txns) { x.seen = txns.slice(0, FEED_SEEN_MAX); x.txnAt = x.at; }
   if (slot === 'bank') {
@@ -255,6 +257,83 @@ const feedSeenShape = t => { const x = feedSeenIn(t); if (x && t.b) x.b = typeof
 function feedHoldCard() {
   const x = feedLinked('amex');
   S.money.amexHold = x && x.figure !== null && x.figure !== undefined ? { was: x.figure, on: C.today() } : null;
+}
+
+/* ---------- the morning summary ----------
+   A notification at 8am from the relay: what is safe to spend, and the bills
+   leaving that day and the next. The phone works the figures out, so it
+   hands the relay a short plan of them (C.runway's figure, the balance it
+   came from, pay day and the bills to come) whenever they change; in the
+   morning the relay moves the figure on by what the bank says has gone since
+   (relay/worker.js, morning()). It needs Web Push: on an iPhone, the app
+   added to the Home Screen and opened from there. */
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushIphoneTab = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+function feedPlan() {
+  const m = S.money, tod = C.today(), opt = flowOpt(), fl = C.runway(m, payCalcNow(), opt), x = feedLinked('bank');
+  // the relay may only read the bank for it if the balance here is the bank's own, as read today
+  const fromBank = !!x && !x.gone && !!x.type && x.figure !== null && C.r2(C.num(m.balance)) === x.figure && m.balanceOn === tod;
+  return { on: tod, payday: fl.to, pay: fl.net !== null && fl.net !== undefined ? C.r2(fl.net) : null,
+    safe: fl.hasBal ? C.r2(fl.safe) : null, bank: fl.hasBal ? C.r2(fl.start) : null,
+    account: fromBank ? feedAcc(x).uid : null, type: fromBank ? x.type : null, off: fromBank ? C.r2(x.off || 0) : 0,
+    hold: !!m.payHold || !!C.num(m.balanceAdj),
+    bills: C.billEvents(m, tod, C.addDays(fl.to, 1), opt).filter(e => !e.early).slice(0, 60).map(e => ({ d: e.date, n: e.name.slice(0, 40), a: C.r2(e.amount) })) };
+}
+let pushT = null;
+/* After any change, a moment later: the plan, if it has changed since it was last sent. */
+function feedPlanSoon() {
+  if (!feedsOn() || !S.feeds.push) return;
+  clearTimeout(pushT);
+  pushT = setTimeout(feedPlanSync, 2500);
+}
+async function feedPlanSync() {
+  const p = feedsOn() && S.feeds.push;
+  if (!p || p.lost) return;
+  const plan = feedPlan(), json = JSON.stringify(plan);
+  if (json === feedRun.planSent) return;
+  try {
+    await relay('/push/plan', { method: 'POST', body: { id: p.id, plan } });
+    feedRun.planSent = json;
+  } catch (e) {
+    if (e.code === 'PUSH_UNKNOWN' && S.feeds.push === p) { p.lost = true; quietSave(); softRender(); }
+  }
+}
+async function pushOn() {
+  if (!pushOK()) { toast(pushIphoneTab() ? 'Add the app to your Home Screen first, then turn this on from there' : 'This browser cannot show notifications'); return; }
+  feedRun.pushBusy = true; render();
+  try {
+    if ((await Notification.requestPermission()) !== 'granted') throw feedErr('DENIED', 'Notifications are turned off for this app in the phone’s settings.');
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r, no) => setTimeout(() => no(feedErr('NO_SW', 'The app is not installed properly: open it from its own address and try again.')), 8000))]);
+    const { key } = await relay('/push/key');
+    const old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe().catch(() => { });
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
+    const plan = feedPlan();
+    const r = await relay('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), app: location.origin + location.pathname, plan } });
+    S.feeds.push = { id: r.id, on: C.today() };
+    feedRun.planSent = JSON.stringify(plan);
+    quietSave();
+    toast(r.sent ? 'Morning summary on: one is on its way now' : 'Morning summary on');
+  } catch (e) {
+    toast(e.code === 'DENIED' || e.code === 'NO_SW' ? e.message : e.name === 'NotAllowedError' ? 'Notifications are turned off for this app in the phone’s settings.' : `That didn’t work: ${e.message}`);
+  } finally { feedRun.pushBusy = false; render(); }
+}
+async function pushOffNow() {
+  const p = S.feeds.push;
+  S.feeds.push = null; feedRun.planSent = null; quietSave(); render();
+  toast('Morning summary off');
+  if (p && !p.lost) relay('/push/unsubscribe', { method: 'POST', body: { id: p.id } }).catch(() => { });
+  try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { }
+}
+function pushRow() {
+  const p = S.feeds.push, busy = feedRun.pushBusy;
+  const sub = p ? (p.lost ? '<span class="neg">The relay has lost it (a new relay?): turn it on again.</span>' : 'On: at 8am each day, what is safe to spend and the bills due.')
+    : pushOK() ? 'A notification at 8am: what is safe to spend, and the bills leaving today and tomorrow.'
+    : pushIphoneTab() ? 'On an iPhone, add the app to your Home Screen (Share, then Add to Home Screen) and open it from there to turn this on.'
+    : 'This browser cannot show notifications.';
+  const btn = p && !p.lost ? `<button class="btn ghost sm" data-act="pushOff">Turn off</button>`
+    : pushOK() ? `<button class="btn sm" data-act="pushOn"${busy ? ' disabled' : ''}>${busy ? 'Turning on…' : p ? 'Turn on again' : 'Turn on'}</button>` : '';
+  return `<div class="row feedrow" id="pushrow"><i class="ico">${svg(ICONS.bell)}</i><div class="l"><b>Morning summary</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
 }
 
 /* ---------- pull to refresh ----------
@@ -407,6 +486,7 @@ function feedsKeep(incoming, mine) {
   if (mine.relay) out.relay = mine.relay;
   Object.keys(FEED_SLOTS).forEach(k => { if (isObj(mine[k])) out[k] = mine[k]; });
   if (mine.pending) out.pending = mine.pending;
+  out.push = mine.push || null;                       // a phone's notifications are its own
   return out;
 }
 
@@ -431,9 +511,10 @@ function feedsCard() {
   const hl = feedRun.checking ? 'Checking…' : feedRun.health ? feedRun.health.text : '';
   h += `<div class="row"><div class="l"><b>Relay</b><small>${esc(f.relay.replace(/^https?:\/\//, ''))}${hl ? ` · <span class="${feedRun.health && !feedRun.health.ok ? 'neg' : ''}">${esc(hl)}</span>` : ''}</small></div>
       <div class="btnrow end"><button class="btn ghost sm" data-act="feedCheck">Check</button><button class="btn ghost sm" data-act="feedRelayEdit">Change</button></div></div>`;
-  h += Object.keys(FEED_SLOTS).map(feedRow).join('') + feedManage();
+  h += Object.keys(FEED_SLOTS).map(feedRow).join('') + pushRow() + feedManage();
   h += howTo('feeds', `Each is read when you open the app or come back to it, and at most every 15 minutes while it is open, or whenever you tap Refresh. The bank's figure goes in as if you had typed it: dated today and logged, so the spending sums work from it too. Where the bank's available balance has your overdraft in it, the overdraft is taken off, since the app adds that itself.
     The card's figure goes in the same way. Type a card figure, or tap Pay now, and yours stands until American Express shows the payment (it usually takes a day or two), for up to ${C.FEED_HOLD_DAYS} days. After Pay now the payment also stays off your bank balance until the bank shows it leaving, for up to the same ${C.FEED_HOLD_DAYS} days.
+    The morning summary comes from your relay: each time the figures change, the app hands it what is safe to spend, the balance it came from, pay day and the bills to come (names, dates and amounts), and at 8am it reads the bank once and sends the notification. That plan is kept in your relay's storage, in your own Cloudflare account.
     A link lasts as long as the bank allows, usually 90 or 180 days, and Home says when one is about to end. The links go into backups along with everything else, so keep a backup file as safe as the figures in it, and disconnect here if one goes astray.`);
   return h + '</div>';
 }
@@ -547,6 +628,8 @@ const FEED_ACTIONS = {
     if (el) { el.focus(); if (el.select) el.select(); }
   },
   feedEditDone(d) { feedRun.edit[d.slot] = false; render(); },
+  pushOn() { pushOn(); },
+  pushOff() { pushOffNow(); },
   feedCheck() { feedCheck(); },
   feedRelayEdit() { feedRun.editRelay = true; render(); const el = $('#fb_relay'); if (el) el.focus(); },
   feedRelayDone() { feedRun.editRelay = false; render(); },

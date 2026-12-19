@@ -77,6 +77,7 @@ function render(keepScroll = true) {
   drawChart();
   window.scrollTo(0, keepScroll ? y : 0);
   restoreFocus(focus);
+  feedPlanSoon();                                    // the morning summary's figures, if they have changed
 }
 
 /* Each tab's screen: a function returning its title, the line under it, and

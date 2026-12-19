@@ -233,6 +233,9 @@ function normalize() {
       x.refused = (Array.isArray(x.refused) ? x.refused : []).filter(v => typeof v === 'string' && /^[^|]+\|\d{4}-\d{2}$/.test(v)).slice(-FEED_REFUSED_MAX);
       x.payees = isObj(x.payees) ? Object.fromEntries(Object.entries(x.payees).filter(([k, v]) => typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 24)])) : {};
     });
+    // the morning summary: the id the relay knows this phone's subscription by
+    f.push = isObj(f.push) && typeof f.push.id === 'string' && /^[A-Za-z0-9_-]{24,64}$/.test(f.push.id)
+      ? { id: f.push.id, on: typeof f.push.on === 'string' ? f.push.on : null, lost: f.push.lost === true } : null;
     const p = f.pending;
     if (!isObj(p) || !slots.includes(p.slot) || typeof p.state !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(p.state)
       || typeof p.url !== 'string' || !/^https:\/\//.test(p.url) || typeof p.at !== 'string' || isNaN(Date.parse(p.at))) f.pending = null;

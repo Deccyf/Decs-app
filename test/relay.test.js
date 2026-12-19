@@ -18,7 +18,8 @@ const APP = 'https://someone.github.io';
 
 function kv() {
   const m = new Map();
-  return { m, get: async k => (m.has(k) ? m.get(k).v : null), put: async (k, v, o) => { m.set(k, { v, ttl: o && o.expirationTtl }); }, delete: async k => { m.delete(k); } };
+  return { m, get: async k => (m.has(k) ? m.get(k).v : null), put: async (k, v, o) => { m.set(k, { v, ttl: o && o.expirationTtl }); }, delete: async k => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }) };
 }
 const env = (extra = {}) => Object.assign({ EB_APP_ID: APP_ID, EB_PRIVATE_KEY: keys.privateKey, LINKS: kv() }, extra);
 
@@ -286,4 +287,137 @@ test('opened in a browser, it checks its own setup and says what is missing', as
   // a link cannot be started without somewhere to keep it
   const r = await W.fetch(req('/link', { method: 'POST', body: { name: 'Monzo', state: STATE } }), { EB_APP_ID: APP_ID, EB_PRIVATE_KEY: keys.privateKey });
   assert.equal((await r.json()).error, 'RELAY_NOT_SET_UP');
+});
+
+/* ------------------------------------------------- the morning summary -- */
+/* A phone's push subscription, with the keys a browser would make, and a
+   pretend push service that keeps what it is sent. */
+function phone() {
+  const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys();
+  const auth = crypto.randomBytes(16);
+  return { ecdh, auth, sub: { endpoint: 'https://push.example.net/send/abc123', keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } } };
+}
+/* RFC 8291 the other way round, as the phone does it: the message back out. */
+function openPush(ph, body) {
+  const b = Buffer.from(body);
+  const salt = b.subarray(0, 16), rs = b.readUInt32BE(16), idlen = b[20], asPub = b.subarray(21, 21 + idlen), ct = b.subarray(21 + idlen);
+  assert.equal(rs, 4096); assert.equal(idlen, 65);
+  const shared = ph.ecdh.computeSecret(asPub);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, ph.auth, Buffer.concat([Buffer.from('WebPush: info\0'), ph.ecdh.getPublicKey(), asPub]), 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+  d.setAuthTag(ct.subarray(ct.length - 16));
+  const pt = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+  assert.equal(pt[pt.length - 1], 2, 'the last record');
+  return JSON.parse(pt.subarray(0, pt.length - 1).toString());
+}
+/* Checks the VAPID signature on a push, against the key the relay hands out. */
+function vapidOK(auth, key) {
+  const m = /^vapid t=([^,]+), k=(\S+)$/.exec(auth);
+  assert.ok(m, 'vapid header');
+  assert.equal(m[2], key);
+  const [h, c, sig] = m[1].split('.');
+  const raw = Buffer.from(key, 'base64url');
+  const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') }, format: 'jwk' });
+  assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + c), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')), 'signed with the relay\'s key');
+  return JSON.parse(Buffer.from(c, 'base64url'));
+}
+/* The push service and Enable Banking both, by address. */
+function fakeNet({ balances, push = () => ({ status: 201 }) } = {}) {
+  const pushes = [], bank = [];
+  const real = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.origin === 'https://push.example.net') {
+      const a = push(); pushes.push({ headers: init.headers, body: init.body });
+      return new Response('', { status: a.status });
+    }
+    assert.equal(u.origin, 'https://api.enablebanking.com');
+    bank.push({ path: u.pathname, headers: init.headers });
+    return new Response(JSON.stringify(balances ? balances() : { balances: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { pushes, bank, restore: () => { global.fetch = real; } };
+}
+const PLAN = {
+  on: '2026-12-17', payday: '2026-12-24', pay: 2545.35, safe: 1200, bank: 1500, account: 'acc-cur-0001', type: 'XPCD', off: 0, hold: false,
+  bills: [{ d: '2026-12-18', n: 'Council Tax', a: 168 }, { d: '2026-12-19', n: 'Rent', a: 780 }, { d: '2026-12-22', n: 'Netflix', a: 12.99 }],
+};
+const ctxRun = () => { const w = []; return { ctx: { waitUntil: p => w.push(p) }, done: () => Promise.all(w) }; };
+
+test('turning the summary on sends one straight away, encrypted to the phone and signed by the relay', async t => {
+  const W = await load(), e = env(), ph = phone();
+  const net = fakeNet(); t.after(net.restore);
+  const key = (await (await W.fetch(req('/push/key'), e)).json()).key;
+  assert.equal(Buffer.from(key, 'base64url').length, 65, 'a P-256 public key');
+  assert.equal((await (await W.fetch(req('/push/key'), e)).json()).key, key, 'made once and kept');
+  const r = await W.fetch(req('/push/subscribe', { method: 'POST', body: { subscription: ph.sub, app: APP + '/Decs-app/index.html', plan: PLAN } }), e);
+  assert.equal(r.status, 200);
+  const o = await r.json();
+  assert.match(o.id, /^[A-Za-z0-9_-]{32}$/); assert.equal(o.sent, true);
+  assert.equal(net.pushes.length, 1);
+  const p = net.pushes[0];
+  assert.equal(p.headers['Content-Encoding'], 'aes128gcm');
+  const claims = vapidOK(p.headers.Authorization, key);
+  assert.equal(claims.aud, 'https://push.example.net'); assert.equal(claims.sub, RELAY);
+  assert.deepEqual(openPush(ph, p.body), { title: 'Morning summary is on', body: 'Each day at 8am: what is safe to spend, and the bills leaving that day and the next.', tag: 'morning', url: APP + '/Decs-app/index.html' });
+  const stored = JSON.parse(e.LINKS.m.get('push:' + o.id).v);
+  assert.deepEqual(stored.plan, PLAN);
+  // a new plan replaces the old; an unknown id is told to start again
+  assert.equal((await W.fetch(req('/push/plan', { method: 'POST', body: { id: o.id, plan: Object.assign({}, PLAN, { safe: 999 }) } }), e)).status, 200);
+  assert.equal(JSON.parse(e.LINKS.m.get('push:' + o.id).v).plan.safe, 999);
+  assert.equal((await W.fetch(req('/push/plan', { method: 'POST', body: { id: 'x'.repeat(32), plan: PLAN } }), e)).status, 404);
+  assert.equal((await W.fetch(req('/push/subscribe', { method: 'POST', body: { subscription: { endpoint: 'http://evil/', keys: {} } } }), e)).status, 400);
+  await W.fetch(req('/push/unsubscribe', { method: 'POST', body: { id: o.id } }), e);
+  assert.equal(e.LINKS.m.has('push:' + o.id), false);
+});
+
+test('at 8am in London: the figure moved on by the bank this morning, and the bills today and tomorrow', async t => {
+  const W = await load(), e = env(), ph = phone();
+  const net = fakeNet({ balances: () => ({ balances: [{ balance_type: 'CLBD', balance_amount: { amount: '1400.00', currency: 'GBP' } }, { balance_type: 'XPCD', balance_amount: { amount: '1290.00', currency: 'GBP' } }] }) });
+  t.after(net.restore);
+  const id = (await (await W.fetch(req('/push/subscribe', { method: 'POST', body: { subscription: ph.sub, app: APP + '/', plan: PLAN } }), e)).json()).id;
+  net.pushes.length = 0;
+  // 7am UTC in December is 7am in London: not yet
+  let run = ctxRun(); await W.scheduled({ scheduledTime: Date.parse('2026-12-18T07:00:00Z') }, e, run.ctx); await run.done();
+  assert.equal(net.pushes.length, 0);
+  run = ctxRun(); await W.scheduled({ scheduledTime: Date.parse('2026-12-18T08:00:00Z') }, e, run.ctx); await run.done();
+  assert.equal(net.pushes.length, 1);
+  // £1,200 yesterday; the bank is £210 down, of which £168 was Council Tax, already off: £42 spent
+  assert.deepEqual(openPush(ph, net.pushes[0].body), { tag: 'morning', url: APP + '/', title: '£1,158 safe to spend',
+    body: 'Council Tax £168 today · Rent £780 tomorrow · 6 days to pay day' });
+  assert.deepEqual(net.bank.map(b => b.path), ['/accounts/acc-cur-0001/balances']);
+  assert.ok(!('Psu-Ip-Address' in net.bank[0].headers), 'a background read: nobody is there');
+  // once a day, however often the cron runs
+  run = ctxRun(); await W.scheduled({ scheduledTime: Date.parse('2026-12-18T08:00:30Z') }, e, run.ctx); await run.done();
+  assert.equal(net.pushes.length, 1);
+  assert.equal(JSON.parse(e.LINKS.m.get('push:' + id).v).last, '2026-12-18');
+  // in summer it is 7am UTC that is 8am in London
+  const summer = Object.assign({}, PLAN, { on: '2027-06-14', payday: '2027-06-25', bills: [], account: null });
+  await W.fetch(req('/push/plan', { method: 'POST', body: { id, plan: summer } }), e);
+  run = ctxRun(); await W.scheduled({ scheduledTime: Date.parse('2027-06-15T07:00:00Z') }, e, run.ctx); await run.done();
+  assert.deepEqual(openPush(ph, net.pushes[1].body), { tag: 'morning', url: APP + '/', title: '£1,200 safe to spend',
+    body: '10 days to pay day. From your balance on 14 Jun.' });
+});
+
+test('the summary on pay day, when short, with nothing to say, and to a phone that has gone', async t => {
+  const W = await load(), e = env(), ph = phone();
+  let status = 201;
+  const net = fakeNet({ push: () => ({ status }) });
+  t.after(net.restore);
+  const id = (await (await W.fetch(req('/push/subscribe', { method: 'POST', body: { subscription: ph.sub, app: APP + '/', plan: null } }), e)).json()).id;
+  const morningOn = async (when, plan) => {
+    net.pushes.length = 0;
+    const rec = JSON.parse(e.LINKS.m.get('push:' + id).v); rec.plan = plan; delete rec.last; e.LINKS.m.set('push:' + id, { v: JSON.stringify(rec) });
+    const run = ctxRun(); await W.scheduled({ scheduledTime: Date.parse(when) }, e, run.ctx); await run.done();
+    return net.pushes.length ? openPush(ph, net.pushes[0].body) : null;
+  };
+  const plain = Object.assign({}, PLAN, { account: null });
+  assert.deepEqual(await morningOn('2026-12-24T08:00:00Z', plain), { tag: 'morning', url: APP + '/', title: 'Pay day', body: '£2,545.35 pay lands today' });
+  assert.equal((await morningOn('2026-12-17T08:00:00Z', Object.assign({}, plain, { safe: -310.5 }))).title, '£311 short before pay day');
+  assert.equal(await morningOn('2026-12-30T08:00:00Z', plain), null, 'a plan from before pay day, and no bills: nothing');
+  assert.equal(await morningOn('2026-12-18T08:00:00Z', null), null, 'no plan yet: nothing');
+  status = 410;
+  await morningOn('2026-12-18T08:00:00Z', plain);
+  assert.equal(e.LINKS.m.has('push:' + id), false, 'a subscription the push service has dropped is dropped here too');
 });

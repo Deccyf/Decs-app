@@ -89,6 +89,13 @@ Open the Worker: **Settings → Variables and Secrets → Add**.
 
 Press **Deploy** if it asks.
 
+### 4b. Turn on the morning timer (Cloudflare)
+
+Only needed for the 8am notification. Open the Worker: **Settings → Triggers →
+Cron Triggers → Add**, and add two: `0 7 * * *` and `0 8 * * *`. They run at 7am
+and 8am UTC; the Worker sends at whichever of them is 8am in London, so it
+stays at 8am when the clocks change.
+
 ### 5. Check it
 
 Open the Worker's address in a browser. It checks each of the above and says
@@ -108,6 +115,10 @@ On the phone, open the app and go to **Settings (the gear) → Bank feeds**.
    On an iPhone the bank opens in Safari, not in the app on your home screen:
    once you have approved it, just switch back to the app.
 4. Do the same with **American Express → Connect**.
+5. Optional: **Morning summary → Turn on** for a notification at 8am each day
+   with what is safe to spend and the bills leaving that day and the next. One
+   arrives straight away to show it works. On an iPhone it only works in the
+   app added to the Home Screen (Share → Add to Home Screen), opened from there.
 
 If you have more than one account at the bank, the app picks the current
 account; **Change account or disconnect** under Bank feeds picks another.
@@ -130,6 +141,14 @@ account; **Change account or disconnect** under Bank feeds picks another.
   ticked off in **Still to leave**, so it is not taken off twice; untick it if
   the app picked the wrong payment and it leaves that one alone. The rest of the
   payments, from the bank and the card, show under **Where it went**.
+- **The morning summary** (if it is on): whenever the figures change, the app
+  hands the Worker what is safe to spend, the balance it came from, pay day and
+  the bills to come, by name, date and amount. At 8am the Worker reads the bank
+  once (banks allow four reads a day with you away), moves the figure on by
+  however much the balance has moved, and sends the notification through your
+  phone's push service, encrypted so only your phone can read it. That plan sits
+  in the Worker's KV store, in your Cloudflare account; turning the summary off
+  deletes it.
 - **Undo** still works on a balance that arrived from the bank, and a figure you
   type yourself is used until the next reading.
 - **A link lasts as long as the bank allows**, usually 90 or 180 days. Home says

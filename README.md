@@ -307,6 +307,17 @@ holds the Worker's address, the link's session id and the account ids
   added up by payee since pay day (`C.feedPlaces()`), with bills and paying off
   the card left out, on Money → Now. The last 300 are kept with the link
   (`feeds.<slot>.seen`).
+- **The morning summary.** Settings → Bank feeds → Morning summary subscribes
+  the phone to Web Push through the relay (`/push/subscribe`; the relay makes
+  and keeps its own VAPID key). Whenever the figures change, `feedPlan()` sends
+  the relay what is safe to spend, the balance it was worked from, pay day and
+  the bills to come (`/push/plan`, debounced, only when it differs). The
+  relay's cron runs at 7 and 8 UTC and sends at whichever is 8am in London:
+  it reads the bank once in the background, the same kind of balance less the
+  same overdraft (`type`, `off`), and moves the figure on by how far the
+  balance has moved plus the bills that were due since, which were already off
+  it. With no bank to read, or a Pay now still waiting, it says the figure as
+  it was. `sw.js` shows it and opens the app when tapped.
 - **An overdraft the bank leaves out.** Where the bank's account does not say
   its overdraft limit, the one set in the app comes off an available figure
   that has the overdraft in it.

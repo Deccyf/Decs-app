@@ -48,6 +48,11 @@ export default {
       const status = e.status || 500;
       return json({ error: e.code || 'RELAY_ERROR', message: e.message || String(e) }, status, cors);
     }
+  },
+  /* The morning summary: run by the Worker's cron triggers (07:00 and 08:00
+     UTC, so that one of them is 8am in London whatever the clocks say). */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(morning(env, event.scheduledTime || Date.now()));
   }
 };
 
@@ -61,6 +66,10 @@ const ROUTES = {
   'GET /balances': { api: true, run: balances },
   'GET /transactions': { api: true, run: transactions },
   'POST /unlink': { api: true, run: unlink },
+  'GET /push/key': { api: true, run: (req, env) => pushKey(env) },
+  'POST /push/subscribe': { api: true, run: pushSubscribe },
+  'POST /push/plan': { api: true, run: pushPlan },
+  'POST /push/unsubscribe': { api: true, run: pushUnsubscribe },
 };
 
 /* ---------- the routes ---------- */
@@ -375,6 +384,203 @@ const b64url = buf => {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 const b64urlText = s => b64url(new TextEncoder().encode(s));
+
+/* ---------- the morning summary ----------
+   A notification at 8am: what is safe to spend, and what leaves today and
+   tomorrow. The phone works the figures out, as it always does, and hands
+   this relay a short plan of them each time it is opened (POST /push/plan):
+   the figure, the balance it came from, pay day, and the bills to come, by
+   name, date and amount. In the morning the relay reads the bank once (a
+   background read, of which banks allow four a day) and moves the figure on
+   by however much the balance has moved, less the bills that were due since,
+   which were already off it. With no bank to read it says the figure as it
+   was. It is sent by Web Push: the phone's own push service (Apple's,
+   Google's, Mozilla's), with the message encrypted to the phone (RFC 8291)
+   and signed with this relay's own key (VAPID, RFC 8292), which it makes for
+   itself the first time and keeps in LINKS. */
+const PUSH_ID = /^[A-Za-z0-9_-]{24,64}$/;
+const PUSH_HOUR = 8;
+const PUSH_TTL = 6 * 3600;                         // a phone that is off until lunchtime is not told about breakfast
+async function pushKey(env) {
+  needKV(env);
+  return { key: (await vapid(env)).pub };
+}
+async function pushSubscribe(req, env, url) {
+  needKV(env);
+  const b = await body(req);
+  const sub = pushSub(b.subscription);
+  if (!sub) throw fail(400, 'BAD_REQUEST', 'That is not a push subscription.');
+  const id = b64url(crypto.getRandomValues(new Uint8Array(24)));
+  const rec = { sub, relay: url.origin, app: backTo(b.app, req, env), plan: pushPlanShape(b.plan), since: new Date().toISOString() };
+  await env.LINKS.put('push:' + id, JSON.stringify(rec));
+  // straight away, so you see it works: this is what each morning's looks like
+  const r = await pushSend(env, rec, { title: 'Morning summary is on', body: `Each day at ${PUSH_HOUR}am: what is safe to spend, and the bills leaving that day and the next.`, tag: 'morning', url: rec.app });
+  if (r.gone) { await env.LINKS.delete('push:' + id); throw fail(410, 'PUSH_GONE', 'The phone\u2019s push service turned that subscription down.'); }
+  return { id, sent: r.ok };
+}
+async function pushPlan(req, env) {
+  needKV(env);
+  const b = await body(req);
+  if (!PUSH_ID.test(String(b.id || ''))) throw fail(400, 'BAD_REQUEST', 'No subscription id.');
+  const got = await env.LINKS.get('push:' + b.id);
+  if (!got) throw fail(404, 'PUSH_UNKNOWN', 'This relay has no such subscription: turn the summary on again.');
+  const rec = JSON.parse(got);
+  rec.plan = pushPlanShape(b.plan);
+  await env.LINKS.put('push:' + b.id, JSON.stringify(rec));
+  return { ok: true };
+}
+async function pushUnsubscribe(req, env) {
+  needKV(env);
+  const b = await body(req);
+  if (!PUSH_ID.test(String(b.id || ''))) throw fail(400, 'BAD_REQUEST', 'No subscription id.');
+  await env.LINKS.delete('push:' + b.id);
+  return { ok: true };
+}
+/* What a phone's subscription is: a push service's https address and the two
+   keys the message is encrypted to. */
+function pushSub(x) {
+  if (!x || typeof x !== 'object' || typeof x.endpoint !== 'string' || !/^https:\/\/[^\s/]+\//.test(x.endpoint) || x.endpoint.length > 1024) return null;
+  const k = x.keys || {};
+  try {
+    if (unb64url(k.p256dh).length !== 65 || unb64url(k.auth).length !== 16) return null;
+  } catch (e) { return null; }
+  return { endpoint: x.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } };
+}
+const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const fin = n => typeof n === 'number' && isFinite(n);
+/* The plan as the app sends it, with anything else left behind. */
+function pushPlanShape(p) {
+  if (!p || typeof p !== 'object' || !isDay(p.on) || !isDay(p.payday)) return null;
+  return {
+    on: p.on, payday: p.payday, pay: fin(p.pay) ? p.pay : null,
+    safe: fin(p.safe) ? Math.round(p.safe * 100) / 100 : null,
+    bank: fin(p.bank) ? p.bank : null,
+    // how to read the bank the way the app does: which of its figures, less what (an overdraft in it)
+    account: typeof p.account === 'string' && ID.test(p.account) ? p.account : null,
+    type: typeof p.type === 'string' && /^[A-Z]{4}$/.test(p.type) ? p.type : null,
+    off: fin(p.off) ? p.off : 0,
+    hold: !!p.hold,
+    bills: (Array.isArray(p.bills) ? p.bills : []).filter(x => x && isDay(x.d) && fin(x.a) && typeof x.n === 'string')
+      .slice(0, 60).map(x => ({ d: x.d, n: x.n.slice(0, 40), a: Math.round(x.a * 100) / 100 })),
+  };
+}
+const londonParts = at => {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+  const o = Object.fromEntries(f.formatToParts(new Date(at)).map(x => [x.type, x.value]));
+  return { day: `${o.year}-${o.month}-${o.day}`, hour: +o.hour };
+};
+const plusDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
+const daysTo = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400e3);
+const pounds = n => (n < 0 ? '-' : '') + '£' + Math.abs(Math.round(n)).toLocaleString('en-GB');
+const money = n => '£' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+/* The words of one morning's notification, or null when there is nothing to
+   say. bankNow is the bank's figure read this morning, the way the app reads
+   it, or null. */
+function morningText(plan, today, bankNow) {
+  if (!plan) return null;
+  const pd = plan.payday, toPay = daysTo(today, pd);
+  // a plan from before pay day, or days old, is not worth a figure: the bills still are
+  const fresh = plan.safe !== null && plan.on >= plusDays(today, -3) && plan.on <= today && today < pd;
+  let safe = null;
+  if (fresh) {
+    const since = plan.bills.filter(b => b.d > plan.on && b.d <= today).reduce((a, b) => a + b.a, 0);
+    safe = bankNow !== null && plan.bank !== null ? Math.round((plan.safe + (bankNow - plan.bank) + since) * 100) / 100 : plan.safe;
+  }
+  const list = d => plan.bills.filter(b => b.d === d);
+  const say = (bs, when) => bs.length ? `${bs.map(b => `${b.n} ${money(b.a)}`).join(', ')} ${when}` : '';
+  const parts = [say(list(today), 'today'), say(list(plusDays(today, 1)), 'tomorrow')].filter(Boolean);
+  if (today === pd) parts.unshift(plan.pay ? `${money(plan.pay)} pay lands today` : 'Pay day today');
+  else if (toPay > 0) parts.push(toPay === 1 ? 'pay day tomorrow' : `${toPay} days to pay day`);
+  if (safe === null && !parts.some(x => / today| tomorrow/.test(x))) return null;
+  const title = safe === null ? (today === pd ? 'Pay day' : 'Good morning')
+    : safe < 0 ? `${pounds(-safe)} short before pay day` : `${pounds(safe)} safe to spend`;
+  let text = parts.join(' · ');
+  text = text.charAt(0).toUpperCase() + text.slice(1);
+  if (safe !== null && bankNow === null && plan.on < today) text += (text ? '. ' : '') + `From your balance on ${new Date(plan.on + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`;
+  return { title, body: text };
+}
+/* The bank's figure this morning, read the way the app read it: the same kind
+   of balance, less the same overdraft. Null if it cannot be had. */
+async function morningBank(env, plan) {
+  if (!plan || !plan.account || !plan.type || plan.hold || plan.bank === null) return null;
+  try {
+    const r = await eb(env, 'GET', `/accounts/${encodeURIComponent(plan.account)}/balances`);
+    const b = (r && r.balances || []).find(x => x.balance_type === plan.type && x.balance_amount && (!x.balance_amount.currency || x.balance_amount.currency === 'GBP'));
+    const v = b ? parseFloat(b.balance_amount.amount) : NaN;
+    return isFinite(v) ? Math.round((v - plan.off) * 100) / 100 : null;
+  } catch (e) { return null; }
+}
+async function morning(env, at) {
+  if (!env.LINKS) return { sent: 0 };
+  const { day, hour } = londonParts(at);
+  if (hour !== PUSH_HOUR) return { sent: 0, skipped: 'not 8am in London' };
+  let sent = 0, cursor;
+  do {
+    const page = await env.LINKS.list({ prefix: 'push:', cursor });
+    for (const k of page.keys) {
+      let rec;
+      try { rec = JSON.parse(await env.LINKS.get(k.name)); } catch (e) { continue; }
+      if (!rec || !rec.sub || rec.last === day) continue;               // once a day, even if run twice
+      const msg = morningText(rec.plan, day, await morningBank(env, rec.plan));
+      if (!msg) continue;
+      const r = await pushSend(env, rec, Object.assign({ tag: 'morning', url: rec.app }, msg));
+      if (r.gone) { await env.LINKS.delete(k.name); continue; }
+      if (r.ok) { sent++; rec.last = day; await env.LINKS.put(k.name, JSON.stringify(rec)); }
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return { sent };
+}
+/* This relay's own signing key for push, made once and kept. */
+let vapidMemo = null;
+async function vapid(env) {
+  if (vapidMemo && vapidMemo.env === env.LINKS) return vapidMemo;
+  let v = null;
+  try { v = JSON.parse(await env.LINKS.get('vapid') || 'null'); } catch (e) { }
+  if (!v || !v.pub || !v.jwk) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    v = { pub: b64url(await crypto.subtle.exportKey('raw', pair.publicKey)), jwk: await crypto.subtle.exportKey('jwk', pair.privateKey) };
+    await env.LINKS.put('vapid', JSON.stringify(v));
+  }
+  const key = await crypto.subtle.importKey('jwk', v.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  vapidMemo = { env: env.LINKS, pub: v.pub, key };
+  return vapidMemo;
+}
+async function pushSend(env, rec, message) {
+  const v = await vapid(env), aud = new URL(rec.sub.endpoint).origin, now = Math.floor(Date.now() / 1000);
+  const head = b64urlText(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claims = b64urlText(JSON.stringify({ aud, exp: now + 12 * 3600, sub: rec.relay || 'https://workers.dev' }));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, v.key, new TextEncoder().encode(head + '.' + claims));
+  const bodyBytes = await pushEncrypt(rec.sub, new TextEncoder().encode(JSON.stringify(message)));
+  let r;
+  try {
+    r = await fetch(rec.sub.endpoint, { method: 'POST', body: bodyBytes, headers: {
+      Authorization: `vapid t=${head}.${claims}.${b64url(sig)}, k=${v.pub}`, TTL: String(PUSH_TTL),
+      'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Urgency: 'normal' } });
+  } catch (e) { return { ok: false }; }
+  return { ok: r.ok, gone: r.status === 404 || r.status === 410, status: r.status };
+}
+/* RFC 8291: the message encrypted to the phone's keys, as one aes128gcm record. */
+async function pushEncrypt(sub, plain) {
+  const ua = unb64url(sub.keys.p256dh), auth = unb64url(sub.keys.auth);
+  const mine = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', mine.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, mine.privateKey, 256));
+  const hkdf = async (salt, ikm, info, bytes) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info },
+    await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), bytes * 8));
+  const te = s => new TextEncoder().encode(s);
+  const ikm = await hkdf(auth, shared, cat(te('WebPush: info\0'), ua, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, te('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, te('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(plain, new Uint8Array([2]))));
+  const head = new Uint8Array(21); head.set(salt); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
+  return cat(head, asPub, ct);
+}
+const cat = (...a) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; a.forEach(x => { out.set(x, i); i += x.length; }); return out; };
+const unb64url = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
 
 /* ---------- small things ---------- */
 

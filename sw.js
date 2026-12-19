@@ -1,5 +1,5 @@
 /* Dec's Tracker — offline cache. Bump V whenever index.html changes. */
-const V = 'decs-tracker-v51';
+const V = 'decs-tracker-v52';
 // the caches this app owns: it used to be "Dec's Stuff", so the old name is swept up too.
 // Another app at the same address keeps its own (build.js renames these for a variant).
 const MINE = /^decs-(stuff|tracker)-v/;
@@ -61,3 +61,23 @@ async function asset(req) {
     return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
   }
 }
+
+/* The morning summary, sent by the bank relay (relay/worker.js) through the
+   phone's push service: shown as it comes, one at a time, and a tap opens
+   the app, or brings it to the front if it is open already. */
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (err) { m = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(m.title || "Dec's Tracker", {
+    body: m.body || '', tag: m.tag || 'decs', renotify: false, icon: './icon-192.png', badge: './icon-192.png',
+    data: { url: m.url || './index.html' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const want = new URL((e.notification.data && e.notification.data.url) || './index.html', self.location.href);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => new URL(c.url).origin === want.origin);
+    if (open) return open.focus();
+    return self.clients.openWindow(want.origin === self.location.origin ? want.href : './index.html');
+  }));
+});
