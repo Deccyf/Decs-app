@@ -1,0 +1,428 @@
+/* ===== Bank feeds =====
+   The bank balance and the American Express card, read from the banks
+   through open banking rather than typed in. The app cannot talk to the
+   banks itself: Enable Banking, the open banking service, answers no web
+   page and wants every request signed with a key that must not live on a
+   phone. So a small relay of your own does that (relay/ in this repository,
+   a Cloudflare Worker), and this file talks to the relay.
+
+   Linking: the relay hands back the address of the bank's approval page, you
+   approve there, and the bank sends you to the relay, which holds the link
+   for half an hour. The app collects it with the random state it started
+   with. It is collected rather than passed back in the address bar because
+   on an iPhone the app on the home screen and Safari keep separate storage,
+   and the bank always comes back in Safari.
+
+   Reading: on opening the app, on coming back to it, and once a minute while
+   it is open, a link not read for FEED_EVERY_MS is read again. A new bank
+   figure goes in exactly as if it had been typed — dated today, logged for
+   the spending sums — and the card's figure goes in as the card typed.
+
+   The links are kept with the figures (so the PIN encrypts them and a
+   backup carries them to a new phone) but they are settings, not figures:
+   undo never unlinks or relinks, and a restore keeps this phone's own. */
+const FEED_SLOTS = {
+  bank: { kind: 'bank', name: 'Current account', fallback: 'your bank', figure: 'Your balance' },
+  amex: { kind: 'card', name: 'American Express', fallback: 'American Express', figure: 'The card' },
+};
+const FEED_EVERY_MS = 15 * 60 * 1000;     // on its own no more often than this; Refresh any time
+const FEED_BUSY_MS = 60 * 60 * 1000;      // a bank that says "too many": left an hour
+const FEED_TIMEOUT_MS = 25000;            // a bank can take a while to answer, but not for ever
+const FEED_CLAIM_MS = 60 * 60 * 1000;     // a link started this long ago and never finished is let go
+const FEED_POLL_MS = 4000;
+const FEED_GONE = ['EXPIRED_SESSION', 'REVOKED_SESSION', 'CLOSED_SESSION', 'SESSION_DOES_NOT_EXIST',
+  'ACCOUNT_DOES_NOT_EXIST', 'ASPSP_ACCOUNT_NOT_ACCESSIBLE', 'WRONG_SESSION_STATUS'];
+// what is going on now: in memory only, like the Wi-Fi check's run
+const feedRun = { busy: {}, tried: {}, wait: {}, err: {}, note: {}, claiming: false, claimT: null, claimUntil: 0,
+  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false };
+
+const feedsOn = () => !PAY_ONLY && !!S && !!S.feeds && !!S.feeds.relay;
+function feedLinked(slot) { return feedsOn() && isObj(S.feeds[slot]) ? S.feeds[slot] : null; }
+const feedBank = slot => (feedLinked(slot) || {}).bank || FEED_SLOTS[slot].fallback;
+const feedAcc = x => x.accounts.find(a => a.uid === x.account) || x.accounts[0];
+const feedGone = e => !!e && (e.status === 410 || FEED_GONE.includes(e.code));
+const feedBusyErr = e => !!e && (e.status === 429 || e.code === 'ASPSP_RATE_LIMIT_EXCEEDED');
+
+/* ---------- saving without an undo step ----------
+   Links, and when each was last read, are settings: they are saved, but
+   kept out of undo, the same way a downloaded backup is. */
+function quietSave() { save(); historyMark(); }
+/* A figure the bank moved is an edit like any other, and can be undone. */
+function feedCommit(label) {
+  const json = historyPush(label);
+  save(json);
+  const t = $('#toast'); if (t && t.querySelector('button')) t.classList.remove('show');
+  softRender();
+}
+/* Something the app did on its own redraws the screen, and a redraw while a
+   box is being typed in would throw the typing away, or shut a choice list
+   that is open. So it waits until the box is left. */
+let feedRedrawLater = false;
+const midEdit = () => { const el = document.activeElement, v = $('#view');
+  return !!el && !!v && v.contains(el) && (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable
+    || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type))); };
+function softRender() { if (midEdit()) { feedRedrawLater = true; return; } feedRedrawLater = false; render(); }
+document.addEventListener('focusout', () => {
+  if (feedRedrawLater) setTimeout(() => { if (feedRedrawLater && !midEdit()) { feedRedrawLater = false; render(); } }, 0);
+}, true);
+
+/* ---------- the relay ---------- */
+function feedErr(code, message, status) { const e = new Error(message); e.code = code; e.status = status || 0; return e; }
+async function relay(path, { method = 'GET', body } = {}) {
+  const base = S && S.feeds && S.feeds.relay;
+  if (!base) throw feedErr('NO_RELAY', 'There is no relay address yet.');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), FEED_TIMEOUT_MS);
+  let r, data = null;
+  try {
+    r = await fetch(base + path, { method, cache: 'no-store', signal: ctl.signal,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    try { data = await r.json(); } catch (e) { }
+  } catch (e) {
+    throw feedErr('OFFLINE', navigator.onLine === false ? 'There is no signal.' : 'The relay could not be reached.');
+  } finally { clearTimeout(t); }
+  if (!r.ok) throw feedErr(data && typeof data.error === 'string' ? data.error : 'HTTP_' + r.status,
+    data && typeof data.message === 'string' ? data.message : `The relay answered ${r.status}.`, r.status);
+  return data || {};
+}
+/* An address pasted in however it comes: with or without https://, with a
+   path or a slash on the end. The relay answers at the root of its address. */
+function cleanRelay(v) {
+  let s = String(v || '').trim();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return undefined;
+    if (!u.hostname.includes('.') && u.hostname !== 'localhost') return undefined;
+    return u.origin;
+  } catch (e) { return undefined; }
+}
+function feedErrText(slot, e) {
+  const bank = feedBank(slot);
+  if (!e) return '';
+  if (e.code === 'OFFLINE') return `${e.message} Showing the last figure.`;
+  if (feedGone(e)) return `The ${bank} link has ended. Connect it again.`;
+  if (feedBusyErr(e)) return `${bank} is limiting how often it can be read. Trying again in an hour.`;
+  if (e.code === 'RELAY_NOT_SET_UP') return `The relay is not set up yet: ${e.message}`;
+  if (e.code === 'WRONG_SITE') return 'The relay only answers another address: check APP_URL on it.';
+  return `${bank} didn't answer: ${e.message}`;
+}
+/* "09:14" today, "yesterday 18:02", "16 Dec 18:02" further back. */
+function feedWhen(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, hm = `${p(d.getHours())}:${p(d.getMinutes())}`, tod = C.today();
+  return day === tod ? hm : day === C.addDays(tod, -1) ? `yesterday ${hm}` : `${C.fmtDM(day)} ${hm}`;
+}
+
+/* ---------- reading ---------- */
+function feedWake(fromUser) {
+  if (!feedsOn() || document.hidden) return;
+  if (S.feeds.pending) { if (fromUser) feedRun.claimUntil = Date.now() + 3 * 60 * 1000; feedClaim(); }
+  Object.keys(FEED_SLOTS).forEach(k => {
+    const x = feedLinked(k);
+    if (!x || x.gone || feedRun.busy[k]) return;
+    const last = Math.max(feedRun.tried[k] || 0, x.at ? Date.parse(x.at) || 0 : 0);
+    if (Date.now() - last >= (feedRun.wait[k] || FEED_EVERY_MS)) feedRefresh(k);
+  });
+}
+async function feedRefresh(slot, byHand) {
+  const x = feedLinked(slot);
+  if (!x || feedRun.busy[slot]) return;
+  const acc = feedAcc(x);
+  feedRun.busy[slot] = true; feedRun.tried[slot] = Date.now(); feedRun.err[slot] = null; feedRun.wait[slot] = 0;
+  if (byHand) render();
+  try {
+    const r = await relay('/balances?account=' + encodeURIComponent(acc.uid));
+    const now = feedLinked(slot);
+    if (!now || now.session !== x.session || now.account !== acc.uid) return;      // changed while it was out
+    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit) : C.feedBalance(r.balances, acc.limit);
+    if (!pick) throw feedErr('NO_BALANCE', 'it sent no balance this app can use.');
+    feedApply(slot, now, pick, byHand);
+  } catch (e) {
+    feedRun.err[slot] = e;
+    const now = feedLinked(slot);
+    if (now && now.session === x.session && feedGone(e) && !now.gone) { now.gone = true; quietSave(); }
+    if (feedBusyErr(e)) feedRun.wait[slot] = FEED_BUSY_MS;
+    if (byHand) toast(feedErrText(slot, e));
+  } finally {
+    feedRun.busy[slot] = false;
+    softRender();
+  }
+}
+/* The figure goes in the way a typed one does. The bank's balance is today's
+   reading, so it is stamped and logged even when it has not moved: that is
+   what tells the spending sums nothing has been spent. The card's goes in
+   unless a figure typed since is waiting for a payment to land. */
+function feedApply(slot, x, pick, byHand) {
+  const m = S.money, tod = C.today();
+  x.figure = pick.amount; x.how = pick.how; x.at = new Date().toISOString(); x.gone = false;
+  let label = null;
+  if (slot === 'bank') {
+    const has = m.balance !== null && m.balance !== undefined && m.balance !== '';
+    if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod || C.num(m.balanceAdj)) {
+      m.balance = pick.amount; balanceTyped();
+      label = `the balance from ${x.bank}`;
+    }
+  } else {
+    if (m.amexHold && !C.feedHeld(m.amexHold, pick.amount, tod)) { m.amexHold = null; label = `the card from ${x.bank}`; }
+    if (!m.amexHold && C.r2(C.num(m.amex)) !== pick.amount) { m.amex = pick.amount; m.amexUndo = null; label = `the card from ${x.bank}`; }
+  }
+  if (label) feedCommit(label); else { quietSave(); softRender(); }
+  if (byHand) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
+}
+/* A card figure typed, or cleared with Pay now, while the card is linked:
+   it stands until the card shows the payment (see C.feedHeld). */
+function feedHoldCard() {
+  const x = feedLinked('amex');
+  S.money.amexHold = x && x.figure !== null && x.figure !== undefined ? { was: x.figure, on: C.today() } : null;
+}
+
+/* ---------- linking ---------- */
+function feedState() {
+  const a = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function feedLoadBanks() {
+  if (feedRun.banks || feedRun.loadingBanks) return feedRun.banks;
+  feedRun.loadingBanks = true;
+  try { feedRun.banks = (await relay('/banks?country=GB')).banks || []; }
+  finally { feedRun.loadingBanks = false; }
+  return feedRun.banks;
+}
+async function feedStart(slot, name) {
+  if (feedRun.starting || !feedsOn()) return;
+  feedRun.starting = slot; feedRun.note[slot] = null; render();
+  try {
+    if (!name) {                                       // the card: whatever Enable Banking calls American Express here
+      const list = await feedLoadBanks();
+      const amex = list.find(b => /american express/i.test(b.name));
+      if (!amex) throw feedErr('NO_SUCH_BANK', 'Enable Banking does not list American Express for the UK right now.');
+      name = amex.name;
+    }
+    const state = feedState();
+    const r = await relay('/link', { method: 'POST', body: { name, country: 'GB', state, back: location.origin + location.pathname } });
+    if (!r.url) throw feedErr('NO_URL', 'The relay sent no address for the bank.');
+    S.feeds.pending = { slot, bank: name, state, url: r.url, at: new Date().toISOString() };
+    feedRun.picking = null;
+    quietSave();
+  } catch (e) {
+    feedRun.note[slot] = e.code === 'NO_SUCH_BANK' || e.code === 'NO_URL' ? e.message : feedErrText(slot, e);
+  } finally { feedRun.starting = null; render(); }
+}
+/* One try at collecting the link; while the app is in front, it keeps trying
+   for a few minutes after you come back to it. */
+async function feedClaim() {
+  const p = feedsOn() && S.feeds.pending;
+  clearTimeout(feedRun.claimT);
+  if (!p || feedRun.claiming || document.hidden) return;
+  if (!(Date.now() - Date.parse(p.at) < FEED_CLAIM_MS)) { S.feeds.pending = null; quietSave(); softRender(); return; }
+  feedRun.claiming = true;
+  let again = true;
+  try {
+    const r = await relay('/claim?state=' + encodeURIComponent(p.state));
+    if (!r.waiting) { feedTake(p, r); again = false; }
+  } catch (e) {
+    if (e.code === 'EXPIRED_LINK' && S.feeds.pending && S.feeds.pending.state === p.state) {
+      again = false; S.feeds.pending = null; feedRun.note[p.slot] = 'That link was not finished in time. Connect it again.';
+      quietSave(); softRender();
+    }
+  } finally {
+    feedRun.claiming = false;
+    if (again && Date.now() < feedRun.claimUntil) feedRun.claimT = setTimeout(feedClaim, FEED_POLL_MS);
+  }
+}
+function feedTake(p, r) {
+  if (!S.feeds.pending || S.feeds.pending.state !== p.state) return;       // cancelled while it was out
+  const slot = p.slot;
+  S.feeds.pending = null;
+  const accounts = (Array.isArray(r.accounts) ? r.accounts : []).filter(a => isObj(a) && typeof a.uid === 'string' && a.uid).map(feedAccShape);
+  if (r.error || !r.session || !accounts.length) {
+    feedRun.note[slot] = r.error ? `${p.bank} didn't link: ${r.message || r.error}.`
+      : 'Linked, but no accounts came back. Enable Banking only passes on accounts added to your application in its control panel: add this one there, then connect again.';
+    quietSave(); softRender(); return;
+  }
+  const old = S.feeds[slot], bank = typeof r.bank === 'string' && r.bank ? r.bank : p.bank;
+  S.feeds[slot] = { bank, session: String(r.session), until: typeof r.until === 'string' ? r.until : null, accounts,
+    account: C.feedAccount(accounts, FEED_SLOTS[slot].kind).uid, at: null, figure: null, how: null, gone: false };
+  feedRun.err[slot] = null; feedRun.tried[slot] = 0; feedRun.wait[slot] = 0; feedRun.note[slot] = null;
+  // the link this replaces is ended at the bank too, rather than left to run out
+  if (old && old.session && old.session !== r.session) relay('/unlink', { method: 'POST', body: { session: old.session } }).catch(() => { });
+  quietSave();
+  toast(`${bank} linked`);
+  feedRefresh(slot);
+}
+const feedAccShape = a => ({ uid: a.uid, label: typeof a.label === 'string' ? a.label.slice(0, 60) : null, type: typeof a.type === 'string' ? a.type : null,
+  currency: typeof a.currency === 'string' ? a.currency : null, ends: typeof a.ends === 'string' ? a.ends.slice(-4) : null,
+  limit: typeof a.limit === 'number' && isFinite(a.limit) ? a.limit : null });
+async function feedCheck() {
+  if (!feedsOn() || feedRun.checking) return;
+  feedRun.checking = true; feedRun.health = null; softRender();
+  try {
+    const h = await relay('/health');
+    const bad = (h.checks || []).find(c => !c.ok);
+    feedRun.health = { ok: !!h.ok, text: h.ok ? 'Ready' : bad ? bad.text : 'Not set up yet' };
+  } catch (e) {
+    feedRun.health = { ok: false, text: e.code === 'OFFLINE' ? 'Could not reach it: check the address' : e.message };
+  } finally { feedRun.checking = false; softRender(); }
+}
+/* A backup restored keeps this phone's own links and relay, and only fills
+   in what this phone has not got. */
+function feedsKeep(incoming, mine) {
+  if (!isObj(mine)) return incoming;
+  const out = isObj(incoming) ? incoming : {};
+  if (mine.relay) out.relay = mine.relay;
+  Object.keys(FEED_SLOTS).forEach(k => { if (isObj(mine[k])) out[k] = mine[k]; });
+  if (mine.pending) out.pending = mine.pending;
+  return out;
+}
+
+/* ---------- what the screens show ---------- */
+/* Settings: the relay, and a row for each link. */
+function feedsCard() {
+  if (PAY_ONLY) return '';
+  const f = S.feeds;
+  let h = `<div class="card" id="feeds"><h2>Bank feeds<span class="hint">${feedsOn() && (f.bank || f.amex) ? 'on' : 'off'}</span></h2>
+    <div class="muted">Your bank balance and your American Express card, read from the banks through open banking, so they keep themselves up to date.</div>`;
+  if (!f.relay || feedRun.editRelay) {
+    h += `<div class="grid2 mt12"><div class="full">${field('Relay address', `<input type="url" id="fb_relay" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://decs-bank.you.workers.dev" value="${esc(f.relay || '')}">`)}</div></div>
+      ${f.relay ? `<div class="btnrow"><button class="btn ghost sm" data-act="feedRelayDone">Keep ${esc(f.relay.replace(/^https?:\/\//, ''))}</button></div>` : ''}
+      ${detailsBlock('feedsetup', 'Setting it up, once', `<div class="note">The app can't reach the banks on its own, so it goes through a small relay of your own: free, and set up once, on a computer, in about twenty minutes.
+        <ol class="steps"><li>At <b>enablebanking.com</b>, sign in and register a <b>Production</b> application. It downloads a <b>.pem</b> key file named after its ID.</li>
+        <li>In Enable Banking's control panel, link your own current account and American Express card to it. That turns it on for your accounts only, free.</li>
+        <li>At <b>cloudflare.com</b>, make a Worker, paste in <b>relay/worker.js</b> from this app's code, and give it the ID, the key, and a KV store called <b>LINKS</b>.</li>
+        <li>Add the Worker's address with <b>/callback</b> on the end to the application's redirect addresses, then paste the Worker's address here.</li></ol>
+        Every click is in <a href="https://github.com/Deccyf/Decs-app/blob/main/relay/README.md" target="_blank" rel="noopener">the setup guide</a>. Open the Worker's address in a browser at any point and it says what is still missing.</div>`)}`;
+    return h + '</div>';
+  }
+  const hl = feedRun.checking ? 'Checking…' : feedRun.health ? feedRun.health.text : '';
+  h += `<div class="row"><div class="l"><b>Relay</b><small>${esc(f.relay.replace(/^https?:\/\//, ''))}${hl ? ` · <span class="${feedRun.health && !feedRun.health.ok ? 'neg' : ''}">${esc(hl)}</span>` : ''}</small></div>
+      <div class="btnrow end"><button class="btn ghost sm" data-act="feedCheck">Check</button><button class="btn ghost sm" data-act="feedRelayEdit">Change</button></div></div>`;
+  h += Object.keys(FEED_SLOTS).map(feedRow).join('') + feedManage();
+  h += howTo('feeds', `Each is read when you open the app or come back to it, and at most every 15 minutes while it is open, or whenever you tap Refresh. The bank's figure goes in as if you had typed it: dated today and logged, so the spending sums work from it too. Where the bank's available balance has your overdraft in it, the overdraft is taken off, since the app adds that itself.
+    The card's figure goes in the same way. Type a card figure, or tap Pay now, and yours stands until American Express shows the payment (it usually takes a day or two), for up to ${C.FEED_HOLD_DAYS} days.
+    A link lasts as long as the bank allows, usually 180 days, and Home says when one is about to end. The links go into backups along with everything else, so keep a backup file as safe as the figures in it, and disconnect here if one goes astray.`);
+  return h + '</div>';
+}
+/* One block for each link: what it is, how it stands, and the one thing to
+   do about it. Choosing another account and disconnecting are folded below. */
+function feedRow(slot) {
+  const f = S.feeds, def = FEED_SLOTS[slot], x = feedLinked(slot), p = f.pending && f.pending.slot === slot ? f.pending : null;
+  const note = feedRun.note[slot] ? `<div class="banner mt8">${esc(feedRun.note[slot])}</div>` : '';
+  const block = inner => `<div class="feedslot" data-slot="${slot}">${inner}${note}</div>`;
+  const head = (name, sub, btn) => `<div class="row feedrow" data-slot="${slot}"><div class="l"><b>${esc(name)}</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
+  const starting = feedRun.starting === slot;
+  if (p) return block(head(def.name, `Waiting for ${esc(p.bank)}: approve it there, then come back here.`)
+    + `<div class="btnrow"><a class="btn teal" href="${esc(p.url)}" target="_blank" rel="noopener" data-act="feedGo">Go to ${esc(p.bank)}</a>
+      <button class="btn ghost" data-act="feedCancel">Cancel</button></div>`);
+  if (!x && feedRun.picking === slot) {
+    const list = feedRun.banks || [];
+    return block(head(def.name, 'Choose your bank, then approve it there.')
+      + (!feedRun.banks ? '<div class="muted">Getting the list of banks…</div>' : `<div class="field"><label for="fb_pick">Your bank</label><select id="fb_pick">
+        <option value="">Choose…</option>${list.map(b => `<option${b.name === feedRun.choice ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>`)
+      + `<div class="btnrow"><button class="btn" data-act="feedConnect" data-slot="${slot}"${starting || !feedRun.banks ? ' disabled' : ''}>${starting ? 'Starting…' : 'Connect'}</button>
+        <button class="btn ghost" data-act="feedPickOff">Cancel</button></div>`);
+  }
+  if (!x) return block(head(def.name, `Not linked: ${slot === 'bank' ? 'the balance is typed' : 'the card is typed'}`,
+    `<button class="btn sm" data-act="${slot === 'bank' ? 'feedPick' : 'feedConnect'}" data-slot="${slot}"${starting ? ' disabled' : ''}>${starting ? 'Starting…' : slot === 'bank' ? 'Connect your bank' : 'Connect'}</button>`));
+  const acc = feedAcc(x), left = C.feedEnds(x.until, C.today()), busy = !!feedRun.busy[slot], err = feedRun.err[slot];
+  const status = busy ? 'Updating…' : x.gone ? 'The link has ended' : err ? feedErrText(slot, err)
+    : x.at ? `${C.gbp(x.figure)} at ${feedWhen(x.at)}` : 'Not read yet';
+  return block(head(x.bank, `${esc(feedAccName(acc))} · <span class="${x.gone || (err && !busy) ? 'neg' : ''}">${esc(status)}</span>${
+      left !== null && !x.gone ? ` · ${left < 0 ? 'ended' : 'until'} ${esc(C.fmtD(x.until.slice(0, 10)))}` : ''}`,
+    x.gone || (left !== null && left <= 7)
+      ? `<button class="btn sm" data-act="feedConnect" data-slot="${slot}" data-bank="${esc(x.bank)}"${starting ? ' disabled' : ''}>${starting ? 'Starting…' : 'Connect again'}</button>`
+      : `<button class="btn ghost sm" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`));
+}
+const feedAccName = a => `${a.label || (a.type === 'CARD' ? 'Card' : a.type === 'SVGS' ? 'Savings' : 'Account')}${a.ends ? ' ••' + a.ends : ''}`;
+/* Set once and left: another account on the same link, or the link taken off. */
+function feedManage() {
+  const linked = Object.keys(FEED_SLOTS).filter(k => isObj(S.feeds[k]));
+  if (!linked.length) return '';
+  return detailsBlock('feedmanage', 'Change account or disconnect', linked.map(k => { const x = S.feeds[k];
+    return `<div class="feedslot">${x.accounts.length > 1 ? `<div class="field mt8"><label for="fb_acc_${k}">${esc(x.bank)}: account to read</label><select id="fb_acc_${k}" data-feed-account="${k}">${x.accounts.map(a =>
+      `<option value="${esc(a.uid)}"${a.uid === x.account ? ' selected' : ''}>${esc(feedAccName(a))}</option>`).join('')}</select></div>` : ''}
+      <div class="btnrow"><button class="btn danger sm" data-act="feedDrop" data-slot="${k}">Disconnect ${esc(x.bank)}</button></div></div>`; }).join('')
+    + '<div class="note">Disconnecting ends the link at the bank too. The figures stay as they are, and go back to being typed.</div>');
+}
+/* Money: under the figure the link fills in, where it came from and when. */
+function feedLine(slot) {
+  if (PAY_ONLY) return '';
+  const x = feedLinked(slot);
+  if (!x) return slot === 'bank' ? `<div class="feedline"><span>Typed by you.</span><button class="linkbtn" data-act="tab" data-tab="settings">Read it from your bank</button></div>` : '';
+  const busy = !!feedRun.busy[slot], err = feedRun.err[slot];
+  const text = busy ? `Updating from ${x.bank}…` : x.gone ? `The ${x.bank} link has ended.` : err ? feedErrText(slot, err)
+    : x.at ? `From ${x.bank} at ${feedWhen(x.at)}.` : `Linked to ${x.bank}.`;
+  const held = slot === 'amex' && S.money.amexHold;
+  return `<div class="feedline${x.gone || (err && !busy) ? ' bad' : ''}" data-slot="${slot}"><span>${esc(text)}${held
+    ? ` Yours is kept until ${esc(x.bank)} shows the payment, at most until ${esc(C.fmtDM(C.addDays(S.money.amexHold.on, C.FEED_HOLD_DAYS)))}.` : ''}</span>${x.gone
+    ? '<button class="linkbtn" data-act="tab" data-tab="settings">Connect again</button>'
+    : `<button class="linkbtn" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`}</div>`;
+}
+/* Home: a link that has ended, or is about to. */
+function feedNudges(tod) {
+  const out = [];
+  if (!feedsOn()) return out;
+  Object.keys(FEED_SLOTS).forEach(k => {
+    const x = feedLinked(k); if (!x) return;
+    const left = C.feedEnds(x.until, tod), what = FEED_SLOTS[k].figure;
+    if (x.gone || (left !== null && left < 0)) out.push(['bad', `<b>The ${esc(x.bank)} link has ended.</b> ${what} has stopped updating — connect it again.`, 'settings']);
+    else if (left !== null && left <= 7) out.push(['', `<b>The ${esc(x.bank)} link ends ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}.</b> Connect it again to keep ${what.toLowerCase()} updating.`, 'settings']);
+  });
+  return out;
+}
+
+/* ---------- what the buttons do ---------- */
+const FEED_ACTIONS = {
+  feedRefresh(d) { feedRefresh(d.slot, true); },
+  feedCheck() { feedCheck(); },
+  feedRelayEdit() { feedRun.editRelay = true; render(); const el = $('#fb_relay'); if (el) el.focus(); },
+  feedRelayDone() { feedRun.editRelay = false; render(); },
+  async feedPick(d) {
+    feedRun.picking = d.slot; feedRun.note[d.slot] = null; render();
+    try { await feedLoadBanks(); } catch (e) { feedRun.picking = null; feedRun.note[d.slot] = feedErrText(d.slot, e); }
+    render();
+  },
+  feedPickOff() { feedRun.picking = null; render(); },
+  feedConnect(d) {
+    if (d.bank) { feedStart(d.slot, d.bank); return; }            // connecting again: the same bank
+    if (d.slot === 'amex') { feedStart('amex', null); return; }
+    const name = feedRun.choice || ($('#fb_pick') && $('#fb_pick').value);
+    if (!name) { toast('Choose your bank first'); return; }
+    feedStart(d.slot, name);
+  },
+  feedGo() { feedRun.claimUntil = Date.now() + 10 * 60 * 1000; setTimeout(feedClaim, FEED_POLL_MS); },   // the link opens on its own
+  feedCancel() { S.feeds.pending = null; quietSave(); render(); },
+  async feedDrop(d) {
+    const x = S.feeds[d.slot];
+    if (!x) return;
+    if (!await confirmDlg(`Disconnect ${x.bank}?`, `${esc(FEED_SLOTS[d.slot].figure)} stops updating on its own and goes back to being typed. The figures stay as they are.`, 'Disconnect')) return;
+    if (S.feeds[d.slot] !== x) return;
+    S.feeds[d.slot] = null; feedRun.err[d.slot] = null;
+    if (d.slot === 'amex') S.money.amexHold = null;
+    quietSave(); render();
+    toast(`${x.bank} disconnected`);
+    relay('/unlink', { method: 'POST', body: { session: x.session } }).catch(() => { });
+  },
+};
+/* The boxes in the Bank feeds card, which are settings rather than figures. */
+function feedChanged(el) {
+  if (el.id === 'fb_pick') { feedRun.choice = el.value; return true; }
+  if (el.id === 'fb_relay') {
+    const v = cleanRelay(el.value);
+    if (v === undefined) { toast("That isn't a web address starting https://"); render(); return true; }
+    S.feeds.relay = v; feedRun.editRelay = false; feedRun.health = null; feedRun.banks = null;
+    quietSave(); render();
+    if (v) feedCheck();
+    return true;
+  }
+  if (el.dataset.feedAccount) {
+    const x = S.feeds[el.dataset.feedAccount];
+    if (!x || !x.accounts.some(a => a.uid === el.value)) return true;
+    x.account = el.value; x.at = null; x.figure = null;
+    quietSave(); feedRefresh(el.dataset.feedAccount, true);
+    return true;
+  }
+  return false;
+}

@@ -39,7 +39,7 @@ const APP_ACTIONS = {
     commit('flipping the sign');
   },
 };
-const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, MORE_ACTIONS, SETTINGS_ACTIONS);
+const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, MORE_ACTIONS, SETTINGS_ACTIONS, FEED_ACTIONS);
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, d = t.dataset;
@@ -84,6 +84,7 @@ document.addEventListener('focusout', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'importFile') { if (el.files[0]) importBackup(el.files[0]); el.value = ''; return; }
+  if (feedChanged(el)) return;                         // the Bank feeds card: settings, not figures
   if (isDateBox(el) && dateKeys === el) { dateWaiting = el; return; }      // still being typed: see above
   if (el.dataset.hours) {
     // a lone "-" or "1e" reads as an empty box: that is not the same as clearing it, and must not wipe the hours
@@ -135,7 +136,8 @@ document.addEventListener('change', e => {
       if (now.carried && !(dt[2] === 'apr' && now.noRate)) { dtd.balance = now.balance; dtd.balanceOn = C.today(); } }
     setPath(S, el.dataset.set, val);
     if (el.dataset.set === 'money.balance') balanceTyped();        // stamped, so a stale figure is obvious
-    if (el.dataset.set === 'money.amex') S.money.amexUndo = null;
+    // a card figure typed while the card is linked stands until the card shows the payment
+    if (el.dataset.set === 'money.amex') { S.money.amexUndo = null; feedHoldCard(); }
     // saying when a bill changes price is knowing its price now: the first check is next time round
     const rv = el.dataset.set.match(/^money\.bills\.(\d+)\.review$/);
     if (rv && S.money.bills[+rv[1]]) S.money.bills[+rv[1]].reviewedOn = C.mkey(C.today());
@@ -195,7 +197,10 @@ document.addEventListener('visibilitychange', () => {
   if (pinIsSet() && hiddenAt && Date.now() - hiddenAt > AUTOLOCK_MS) { location.reload(); return; }
   document.body.classList.remove('veiled');
   dayWatch();
+  feedWake(true);                                      // back from the bank's page, or just back: read what is due
 });
 addEventListener('focus', dayWatch);
+addEventListener('focus', () => feedWake(true));
 setInterval(dayWatch, 60000);
+setInterval(() => feedWake(false), 60000);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); drawChart(); } });

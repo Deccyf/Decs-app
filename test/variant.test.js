@@ -189,6 +189,7 @@ test('nothing on either screen belongs to the main app', skip, async t => {
   for (const [where, text] of [['pay', pay], ['settings', settings]]) {
     assert.doesNotMatch(text, /Dec's|Tracker|Excel|spreadsheet/i, where);
     assert.doesNotMatch(text, /cash flow|\bbills?\b|\bdebts?\b|saving goal|house job/i, where);
+    assert.doesNotMatch(text, /bank feeds?|open banking|relay|American Express/i, where);
   }
   assert.match(settings, /About Vince's Pay/);
   assert.match(settings, /On this device 3 pay days with hours · 2 lines every period · 1 pay rise/);

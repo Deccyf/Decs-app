@@ -18,6 +18,7 @@ src/
     pay.js           pay, tax and NI the way HMRC works them, rises and backpay, EU holiday pay
     money.js         bills and their dates, the cash flow to pay day, debts, savings, spending, prices
     lists.js         collections and the games log
+    feeds.js         which of a bank's balance figures to use, and the card held at £0 after Pay now
   app/
     state.js         the seed, what is stored and how, commit() and undo, the pay schedule worked once
     normalize.js     puts right whatever a backup is missing or has wrong
@@ -27,10 +28,12 @@ src/
     chart.js         the History chart
     screens/         one file per screen: what it draws, and what its buttons do
       home.js  pay.js  money.js  more.js  lists.js  wifi.js  games.js  settings.js
+    feeds.js         bank feeds: linking the bank and the Amex card, and reading their balances
     events.js        every tap and edit comes in here: buttons by data-act, boxes by data-set
     boot.js          start-up
 build.js             puts the above together into index.html — no transforms, no dependencies
 sw.js                the offline cache
+relay/               the Cloudflare Worker the bank feeds go through, and how to set it up (relay/README.md)
 variants/            other apps built from this code: one .json each, a seed and a cache name
 test/                node:test; the browser tests need playwright (a dev dependency)
 ```
@@ -254,6 +257,39 @@ remainder spending. Stretches touching a pay day are shown but kept out of the
 average, because the pay in them is this app's estimate rather than a payslip.
 A reading that is not a real day, or is dated after today, is left out.
 
+## Bank feeds
+
+The current account balance and the American Express balance can come from the
+banks themselves, by open banking, instead of being typed. Settings → Bank feeds
+links each one; from then on the app reads both whenever it is opened or brought
+back to the front, at most every 15 minutes (`FEED_EVERY_MS`), and nothing runs
+in the background, since banks limit reads made while you are away.
+
+The balances come from [Enable Banking](https://enablebanking.com), through a
+small Cloudflare Worker of your own in `relay/`: Enable Banking will not answer a
+web page, and its requests are signed with a private key that cannot live on a
+phone. `relay/README.md` is the setup, once, step by step. The app only ever
+holds the Worker's address, the link's session id and the account ids
+(`S.feeds`); never a password or a key.
+
+- **Linking.** The app makes a random ticket, asks the Worker for the bank's
+  approval address, and opens it. The bank sends you back to the Worker, which
+  keeps the result for half an hour under the ticket; the app collects it with
+  the ticket, polling while you are away. It is done that way because on an
+  iPhone the bank opens in Safari, whose storage is not the home-screen app's.
+- **The figure.** A bank gives several balances. `C.feedBalance()` takes the
+  available one, unless it is bigger than the booked one by about the overdraft
+  limit, in which case it takes the overdraft back off; for the card,
+  `C.feedOwed()` takes what is owed as a positive number.
+- **A reading is a commit**, so it can be undone, and it goes through
+  `balanceTyped()` like a typed balance: the cash flow starts again from it.
+  Nothing is committed when the figure has not changed.
+- **Pay now holds the card at £0** (`money.amexHold`) until a reading shows the
+  balance lower than it was when paid, or for five days, since the payment
+  takes a day or two to reach the card.
+- **Undo, restoring a backup and Clear everything keep the links**, which are
+  about the bank rather than the figures; only Disconnect ends one.
+
 ## The Wi-Fi check
 
 A tap-to-test speed check for walking round the house with the phone, to see
@@ -293,6 +329,7 @@ another:
 - **Pay.** The payslip figure, from a few days before pay day until a few days
   after, then it lets go — once there is a salary to have a payslip for.
 - **The data itself.** No backup yet, or the last one over a month old.
+- **Bank feeds.** A link that has ended, or ends within the week.
 
 Each clears by dealing with it, or by saying once that nothing has changed — a
 bill price confirmed, a rate typed in. None of them can be swiped away on its

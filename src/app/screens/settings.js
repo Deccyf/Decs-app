@@ -7,6 +7,7 @@ function settingsView() {
   h += `<div class="card"><h2>Appearance</h2>
       ${segment('theme', theme, [{ v: 'auto', l: 'Auto' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }])}
       <div class="note">Auto follows your phone's own light or dark setting.</div></div>`;
+  h += feedsCard();
   h += pinCard();
   h += backupCard('Backup', 'A backup is plain JSON: restore it on any phone, or keep it as insurance against the browser clearing its storage.');
   h += aboutCard();
@@ -73,7 +74,8 @@ function importBackup(file) {
       if (!o || typeof o !== 'object' || !o.pay || !o.money) throw new Error('not a backup');
       // shaped on its way in, and only then put in place: a file that will not take shape changes nothing
       const was = S;
-      try { S = o; normalize(); } catch (err) { S = was; throw err; }
+      // this phone's bank links and relay stay: a backup only fills in what it has not got
+      try { S = o; S.feeds = feedsKeep(o.feeds, was.feeds); normalize(); } catch (err) { S = was; throw err; }
       commit('restoring the backup'); toast('Backup restored', UNDO);
     } catch (e) { toast("That file isn't a backup from this app"); }
   };
@@ -97,8 +99,12 @@ const SETTINGS_ACTIONS = {
   },
   import() { $('#importFile').click(); },
   export() { exportBackup(); },
-  async reset() { if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
-      SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.', 'Yes, clear it')) {
-      S = clone(SEED); normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
+  async reset() {
+    const linked = !PAY_ONLY && S.feeds && (S.feeds.bank || S.feeds.amex);
+    if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
+      (SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.') + (linked ? ' Your bank feeds stay linked: disconnect them under Bank feeds.' : ''), 'Yes, clear it')) {
+      // like the theme and the PIN, the bank links belong to the phone rather than the figures
+      const feeds = S.feeds;
+      S = clone(SEED); S.feeds = feeds; normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
   },
 };

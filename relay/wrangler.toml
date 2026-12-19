@@ -1,0 +1,12 @@
+# Only needed to deploy from a computer with `npx wrangler deploy`. Pasting
+# worker.js into the Cloudflare dashboard needs none of this: see README.md.
+name = "decs-bank"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Make the namespace first (npx wrangler kv namespace create LINKS) and put its id here.
+[[kv_namespaces]]
+binding = "LINKS"
+id = "put-the-namespace-id-here"
+
+# Then: npx wrangler secret put EB_APP_ID   and   npx wrangler secret put EB_PRIVATE_KEY < your-app-id.pem

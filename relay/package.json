@@ -1,0 +1,7 @@
+{
+  "name": "decs-bank-relay",
+  "private": true,
+  "description": "The Cloudflare Worker that lets Dec's Tracker read balances through Enable Banking. See README.md here.",
+  "type": "module",
+  "main": "worker.js"
+}

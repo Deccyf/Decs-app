@@ -43,6 +43,7 @@ function flowCard(m, fl) {
     else if (fl.low && fl.buffer && fl.low.bal < fl.buffer) h += `<div class="banner"><b>It gets tight.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))}, under your ${C.gbp(fl.buffer, 0)} buffer.</div>`;
   } else h += `<div class="banner info">Type today's bank balance and this works out what is free to spend before ${esc(C.fmtD(fl.to))}, with each bill taken on the day it leaves.</div>`;
   h += `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>
+      ${feedLine('bank')}
       ${fl.paydayPassed ? `<div class="banner mt12"><b>Pay day has been since you typed this.</b> The figures above are worked forward from ${esc(C.fmtD(fl.typedOn))} — check your bank and retype it.${fl.amex ? ` Paid the card? Press <b>Pay now</b> under American Express.` : ''}</div>`
       : fl.staleDays >= 14 ? `<div class="banner mt12"><b>That balance is ${fl.staleDays} days old.</b> Only bills have come off it since — anything you've actually spent hasn't. Check your bank and retype it.</div>` : ''}
       ${m.undated ? `<div class="banner mt12"><b>${m.undated === 1 ? 'One bill has' : m.undated + ' bills have'} no payment date.</b> ${m.undated === 1 ? "It's" : "They're"} missing from these figures — add the day of the month ${m.undated === 1 ? 'it leaves' : 'each one leaves'} in <b>Bills</b>.</div>` : ''}
@@ -63,7 +64,7 @@ function flowCard(m, fl) {
       `<div class="ledger">${fl.carried.map(e => ledgerRow(e, null, true)).join('')}${fl.carriedPays.map(r => `<div class="lrow gone"><div class="ld"><span>${esc(C.DOW[C.dow(r.payday)])}</span>${+r.payday.slice(8)}</div>
           <div class="ln"><b>Pay day</b><small>${esc(C.fmtM(C.mkey(r.payday)))}</small></div><div class="lv pos">+${C.gbp(r.net)}</div></div>`).join('')}</div>
          <div class="note">Only bills and pay are counted here. Day-to-day spending isn't — so retype your balance whenever you check the bank, and the running total starts again from that figure.</div>`) : ''}
-      <div class="note">Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass. Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
+      <div class="note">${feedLinked('bank') ? `${esc(feedLinked('bank').bank)} is read each time you open the app, and the running total starts again from each reading.` : 'Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass.'} Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
       : `<div class="results"><div class="r"><span>${fl.events.length ? `${fl.events.length} bill${fl.events.length === 1 ? '' : 's'} still to leave` : 'No bills left before pay day'}</span><span class="num${fl.events.length ? ' neg' : ' muted'}">${fl.events.length ? '-' + C.gbp(fl.outgoings) : '—'}</span></div>
         ${fl.net != null ? `<div class="r"><span>Pay in ${esc(C.fmtDM(fl.to))}</span><span class="num pos">+${C.gbp(fl.net)}</span></div>` : ''}
         ${fl.onPayOut ? `<div class="r"><span>Bills on pay day, out of the pay</span><span class="num neg">-${C.gbp(fl.onPayOut)}</span></div>` : ''}</div>`)}</div>`;
@@ -96,6 +97,7 @@ function stillToLeave(fl) {
 function amexCard(fl) {
   return `<div class="card"><h2>American Express${fl.amex ? `<span class="hint">${C.gbp(fl.amex)} owed</span>` : ''}</h2>
     <div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>
+    ${feedLine('amex')}
     ${fl.amex || S.money.amexUndo ? `<div class="btnrow">
         ${fl.amex ? `<button class="btn teal" data-act="amexClear">Pay now</button>` : ''}
         ${S.money.amexUndo ? `<button class="btn ghost" data-act="amexUndo">Undo, put ${C.gbp(Math.abs(C.num(S.money.amexUndo.amex)))} back</button>` : ''}
@@ -395,7 +397,7 @@ function nextMonthKey() {
 function spendCard(sp, fl) {
   if (!sp.readings) return '';
   if (!sp.last) return `<div class="card"><h2>Day-to-day spending</h2>
-    <div class="muted">Next time you check your bank, retype the balance. Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
+    <div class="muted">${feedLinked('bank') ? 'Your bank is read each day you open the app.' : 'Next time you check your bank, retype the balance.'} Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
   const w = sp.last, avg = sp.perDay;
   const likely = avg != null && avg > 0 && fl.hasBal && fl.days > 0 ? C.r2(avg * fl.days) : null;
   const gap = likely === null ? null : C.r2(fl.safe - likely);
@@ -409,7 +411,7 @@ function spendCard(sp, fl) {
       <div class="r"><span>${fl.days} more day${fl.days === 1 ? '' : 's'} at ${C.gbp(avg)} a day</span><span class="num neg">-${C.gbp(likely)}</span></div>
       <div class="r total"><span>${gap < 0 ? 'Short before pay day' : 'Spare at that rate'}</span><span class="num ${gap < 0 ? 'neg' : 'pos'}">${C.gbp(Math.abs(gap))}</span></div></div>` : ''}
     ${sp.list.length > 1 ? detailsBlock('spendlist', 'Between your last checks', `<div>${sp.list.slice().reverse().map(x => `<div class="row${x.hasPay ? ' aside' : ''}"><div class="l"><b>${C.gbp(x.spent)}</b><small>${esc(C.fmtDM(x.from))} – ${esc(C.fmtDM(x.to))} · ${x.days} day${x.days === 1 ? '' : 's'}${x.hasPay ? ' · pay day' : ''}</small></div><div class="num tr">${C.gbp(x.perDay)}<div class="muted small">a day</div></div></div>`).join('')}</div>`) : ''}
-    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — retype the balance to bring it up to date.` : 'Read today.'}`)}</div>`;
+    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — ${feedLinked('bank') ? 'open the app on signal to read it again' : 'retype the balance to bring it up to date'}.` : 'Read today.'}`)}</div>`;
 }
 const monthPicker = (i, skip) => `<div class="months" role="group" aria-label="Months this bill is paid">${
   C.MON.map((name, k) => { const mo = k + 1, off = (skip || []).includes(mo);
@@ -537,6 +539,7 @@ const MONEY_ACTIONS = {
     const hasBal = m.balance !== null && m.balance !== undefined && m.balance !== '';
     m.amexUndo = { amex: m.amex, adj: C.num(m.balanceAdj), at: C.today() };     // exactly what it takes to put back
     m.amex = 0;
+    feedHoldCard();                                    // linked: the card's own figure waits for the payment to land
     if (hasBal) m.balanceAdj = C.r2(C.num(m.balanceAdj) - amt);
     commit('paying the card');
     toast(hasBal ? `${C.gbp(amt)} off your balance — undo is right there` : 'Card cleared — there is no bank balance to take it off');
@@ -550,7 +553,7 @@ const MONEY_ACTIONS = {
       m.balance = u.balance; m.balanceOn = u.balanceOn;
       if (u.logLen != null) m.balanceLog.length = Math.min(u.logLen, m.balanceLog.length);
     }
-    m.amexUndo = null;
+    m.amexUndo = null; m.amexHold = null;
     commit('putting the card back');
     toast('Put back');
   },

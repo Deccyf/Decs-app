@@ -24,6 +24,7 @@ function normalize() {
   fixPay(S.pay);
   fixLists();
   fixWifi();
+  fixFeeds();
 
   /* ---- money: the savings pot, the bank balance, bills, debts, months ---- */
   function fixMoney(m) {
@@ -63,6 +64,8 @@ function normalize() {
     if (typeof m.netLongTerm !== 'boolean') m.netLongTerm = false;
     // an undo for Pay now is the card figure, the adjustment and the day; anything else is not one
     if (!isObj(m.amexUndo) || !C.isDate(m.amexUndo.at)) m.amexUndo = null;
+    // a card figure typed while the card is linked: what the card showed then, and the day
+    if (!isObj(m.amexHold) || !C.isDate(m.amexHold.on) || !(typeof m.amexHold.was === 'number' && isFinite(m.amexHold.was))) m.amexHold = null;
     m.balanceAdj = C.r2(C.num(m.balanceAdj));
     if (!Array.isArray(m.balanceLog)) m.balanceLog = [];
     m.balanceLog = m.balanceLog.filter(x => isObj(x) && C.isDate(x.on)).slice(-LOG_MAX);
@@ -201,5 +204,29 @@ function normalize() {
     });
     S.wifi.tests.sort((a, b) => b.at.localeCompare(a.at));
     if (!(typeof S.wifi.target === 'number' && isFinite(S.wifi.target) && S.wifi.target > 0)) S.wifi.target = 200;
+  }
+
+  /* ---- bank feeds: the relay's address, each link, and one being made ---- */
+  function fixFeeds() {
+    obj(S, 'feeds');
+    const f = S.feeds, slots = Object.keys(FEED_SLOTS);
+    f.relay = typeof f.relay === 'string' && cleanRelay(f.relay) ? cleanRelay(f.relay) : null;
+    // a link is a session and at least one account to read; anything less cannot be read, so it is dropped
+    slots.forEach(k => {
+      const x = f[k];
+      if (!isObj(x) || typeof x.session !== 'string' || !x.session || !Array.isArray(x.accounts)) { f[k] = null; return; }
+      x.accounts = x.accounts.filter(a => isObj(a) && typeof a.uid === 'string' && a.uid).map(feedAccShape);
+      if (!x.accounts.length) { f[k] = null; return; }
+      if (typeof x.bank !== 'string' || !x.bank.trim()) x.bank = k === 'amex' ? 'American Express' : 'Your bank';
+      if (!x.accounts.some(a => a.uid === x.account)) x.account = C.feedAccount(x.accounts, FEED_SLOTS[k].kind).uid;
+      ['until', 'at'].forEach(t => { if (typeof x[t] !== 'string' || isNaN(Date.parse(x[t]))) x[t] = null; });
+      x.figure = typeof x.figure === 'number' && isFinite(x.figure) ? x.figure : null;
+      if (typeof x.how !== 'string') x.how = null;
+      x.gone = x.gone === true;
+    });
+    const p = f.pending;
+    if (!isObj(p) || !slots.includes(p.slot) || typeof p.state !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(p.state)
+      || typeof p.url !== 'string' || !/^https:\/\//.test(p.url) || typeof p.at !== 'string' || isNaN(Date.parse(p.at))) f.pending = null;
+    else if (typeof p.bank !== 'string' || !p.bank) p.bank = FEED_SLOTS[p.slot].fallback;
   }
 }

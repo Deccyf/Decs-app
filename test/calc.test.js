@@ -1484,3 +1484,72 @@ test('a payment that left early is still counted once, where it left', () => {
   // and across a year every payment is there exactly once
   assert.equal(C.billEvents(m, '2026-01-01', '2026-12-31', EXACT).filter(e => e.name === 'Gym').length, 12);
 });
+
+/* --------------------------------------------------------- bank feeds -- */
+const bal = (...rows) => rows.map(([type, amount, currency = 'GBP']) => ({ type, amount, currency }));
+
+test('a current account is read at what can be spent now, pending payments in', () => {
+  // expected is booked plus pending: the best figure when a bank gives it
+  assert.deepEqual(C.feedBalance(bal(['CLBD', '1500.00'], ['XPCD', '1420.55'])), { amount: 1420.55, type: 'XPCD', how: 'available' });
+  assert.deepEqual(C.feedBalance(bal(['ITBD', '1500.00'], ['ITAV', '1388.20'])), { amount: 1388.2, type: 'ITAV', how: 'available' });
+  assert.deepEqual(C.feedBalance(bal(['CLBD', '-212.40'])), { amount: -212.4, type: 'CLBD', how: 'booked' }, 'overdrawn stays negative');
+  assert.deepEqual(C.feedBalance(bal(['OTHR', '9.99'])), { amount: 9.99, type: 'OTHR', how: 'other' });
+  assert.equal(C.feedBalance([]), null);
+  assert.equal(C.feedBalance(bal(['ITAV', 'n/a'])), null, 'no figure is no figure, not nought');
+  assert.equal(C.feedBalance(null), null);
+});
+
+test('an available balance with the overdraft in it is not counted twice', () => {
+  // £500 overdraft: the bank's available is the balance plus the limit, less £60 pending
+  const withOd = bal(['ITBD', '300.00'], ['ITAV', '740.00']);
+  assert.deepEqual(C.feedBalance(withOd, 500), { amount: 240, type: 'ITAV', how: 'less overdraft' }, 'the limit off, the pending kept');
+  assert.deepEqual(C.feedBalance(withOd, null), { amount: 300, type: 'ITBD', how: 'booked' }, 'no limit known: the booked figure');
+  // a limit that cannot explain the gap is not trusted to
+  assert.deepEqual(C.feedBalance(withOd, 100), { amount: 300, type: 'ITBD', how: 'booked' });
+  // overdrawn and using it
+  assert.deepEqual(C.feedBalance(bal(['ITBD', '-150.00'], ['ITAV', '350.00']), 500), { amount: -150, type: 'ITAV', how: 'less overdraft' });
+  // a few pence of rounding between the two is not an overdraft
+  assert.equal(C.feedBalance(bal(['ITBD', '300.00'], ['ITAV', '300.40']), 500).amount, 300.4);
+});
+
+test('an account in two currencies is read in pounds', () => {
+  assert.equal(C.feedBalance(bal(['ITAV', '50.00', 'EUR'], ['ITAV', '75.10', 'GBP'])).amount, 75.1);
+  assert.equal(C.feedBalance(bal(['ITAV', '50.00', 'EUR'])).amount, 50, 'all there is');
+});
+
+test('a card is read as what is owed, whichever sign the bank writes it with', () => {
+  assert.deepEqual(C.feedOwed(bal(['ITBD', '-912.40'], ['ITAV', '4087.60'])), { amount: 912.4, type: 'ITBD', how: 'balance' },
+    'the credit left is not what is owed');
+  assert.deepEqual(C.feedOwed(bal(['CLBD', '912.40'])), { amount: 912.4, type: 'CLBD', how: 'balance' });
+  assert.deepEqual(C.feedOwed(bal(['XPCD', '-950.00'], ['ITBD', '-912.40'])).amount, 950, 'pending spending counts');
+  assert.deepEqual(C.feedOwed(bal(['ITAV', '4087.60']), 5000), { amount: 912.4, type: 'ITAV', how: 'limit less available' });
+  assert.equal(C.feedOwed(bal(['ITAV', '4087.60'])), null, 'credit left with no limit says nothing about what is owed');
+  assert.equal(C.feedOwed(bal(['ITAV', '5200']), 5000).amount, 0, 'never less than nothing');
+});
+
+test('the account read is the current account, or the card', () => {
+  const accs = [{ uid: 's', type: 'SVGS' }, { uid: 'c', type: 'CACC' }, { uid: 'k', type: 'CARD' }];
+  assert.equal(C.feedAccount(accs, 'bank').uid, 'c');
+  assert.equal(C.feedAccount(accs, 'card').uid, 'k');
+  assert.equal(C.feedAccount([{ uid: 's', type: 'SVGS' }, { uid: 'o', type: 'OTHR' }], 'bank').uid, 'o', 'not a savings account if there is another');
+  assert.equal(C.feedAccount([{ uid: 's', type: 'SVGS' }], 'bank').uid, 's', 'but one is better than none');
+  assert.equal(C.feedAccount([{ type: 'CACC' }], 'bank'), null, 'one with no id cannot be read');
+  assert.equal(C.feedAccount(null, 'bank'), null);
+});
+
+test('a card figure typed while the card is linked stands until the payment lands', () => {
+  const hold = { was: 900, on: '2026-12-18' };
+  assert.equal(C.feedHeld(hold, 900, '2026-12-18'), true, 'the card still shows what was paid');
+  assert.equal(C.feedHeld(hold, 940, '2026-12-19'), true, 'and some new spending on top');
+  assert.equal(C.feedHeld(hold, 40, '2026-12-20'), false, 'the payment has landed: the card is right again');
+  assert.equal(C.feedHeld(hold, 940, '2026-12-23'), false, `not for more than ${C.FEED_HOLD_DAYS} days`);
+  assert.equal(C.feedHeld({ was: null, on: '2026-12-18' }, 900, '2026-12-18'), false, 'nothing read before it: nothing to wait for');
+  assert.equal(C.feedHeld(null, 900, '2026-12-18'), false);
+});
+
+test('a link says how many days it has left', () => {
+  assert.equal(C.feedEnds('2027-06-16T09:00:00.000Z', '2026-12-18'), 180);
+  assert.equal(C.feedEnds('2026-12-17T23:00:00+00:00', '2026-12-18'), -1);
+  assert.equal(C.feedEnds(null, '2026-12-18'), null);
+  assert.equal(C.feedEnds('soon', '2026-12-18'), null);
+});

@@ -58,10 +58,11 @@ async function goTab(page, tab) {
   if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`[data-act="moreTab"][data-v="${tab}"]`); }
   else await page.click(`.tabs button[data-tab="${tab}"]`);
 }
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null } = {}) {
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
+  if (setup) await setup(page);                       // anything the page needs before it starts, such as a pretend relay
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -795,7 +796,7 @@ test('the gear opens Settings: theme, PIN, backup and what is on the device', sk
     'Home no longer carries the settings card');
   await page.click('#settingsBtn'); await page.waitForTimeout(250);
   const heads = await page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(heads, ['Appearance', 'PIN lock', 'Backup', 'About']);
+  assert.deepEqual(heads, ['Appearance', 'Bank feeds', 'PIN lock', 'Backup', 'About']);
   assert.ok(await page.$eval('#settingsBtn', e => e.classList.contains('on')), 'the gear shows it is open');
   assert.equal(await page.$$eval('.tabs button.on', e => e.length), 0, 'no bottom tab is lit');
 
@@ -2536,4 +2537,290 @@ test('Wi-Fi shows each spot against its first test: what it was, and the change'
   assert.deepEqual(rooms, [
     ['Hall', '3 tests · last yesterday 20:00 · was 40.0 on 01 Sep', '+80.5', 'wdelta pos'],
     ['Loft', '2 tests · last yesterday 19:55 · was 30.0 on 01 Sep', '−7.6', 'wdelta neg']]);
+});
+
+/* ---------- bank feeds ----------
+   The relay is pretended here, at its own address, the way the Wi-Fi tests
+   pretend Cloudflare: every call is recorded, and each path answers from the
+   test's own table (an { status, body } for an error, 'abort' for no answer). */
+const RELAY = 'https://decs-bank.test.workers.dev';
+const REL_H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Content-Type': 'application/json' };
+const BANK_LIST = { banks: [{ name: 'American Express', country: 'GB', days: 90 }, { name: 'Barclays Personal', country: 'GB', days: 180 }, { name: 'Monzo', country: 'GB', days: 180 }] };
+function fakeRelay(answers = {}) {
+  const calls = [];
+  const setup = page => page.route(RELAY + '/**', async route => {
+    const r = route.request();
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: REL_H });
+    const u = new URL(r.url());
+    const call = { path: u.pathname, q: Object.fromEntries(u.searchParams), body: r.postData() ? JSON.parse(r.postData()) : null };
+    calls.push(call);
+    let a = answers[u.pathname];
+    if (typeof a === 'function') a = await a(call, calls);
+    if (a === undefined) a = { '/banks': BANK_LIST, '/health': { ok: true, checks: [] }, '/unlink': { ok: true } }[u.pathname] || {};
+    if (a === 'abort') return route.abort();
+    return route.fulfill({ status: a.status || 200, headers: REL_H, body: JSON.stringify(a.status ? a.body : a) });
+  });
+  return { calls, setup, reads: () => calls.filter(c => c.path === '/balances').map(c => c.q.account) };
+}
+const BANK_LINK = (extra = {}) => Object.assign({ bank: 'Barclays Personal', session: 'sess-bank-0001', until: '2027-03-08T09:00:00Z',
+  accounts: [{ uid: 'acc-cur-0001', label: 'Bank Account', type: 'CACC', currency: 'GBP', ends: '5678', limit: 500 }],
+  account: 'acc-cur-0001', at: null, figure: null, how: null, gone: false }, extra);
+const AMEX_LINK = (extra = {}) => Object.assign({ bank: 'American Express', session: 'sess-amex-0001', until: '2026-12-08T09:00:00Z',
+  accounts: [{ uid: 'acc-amex-0001', label: 'Platinum Cashback', type: 'CARD', currency: 'GBP', ends: '1004', limit: 5000 }],
+  account: 'acc-amex-0001', at: null, figure: null, how: null, gone: false }, extra);
+const withFeeds = (feeds, money = {}) => { const d = JSON.parse(JSON.stringify(SAMPLE));
+  d.feeds = Object.assign({ relay: RELAY, bank: null, amex: null, pending: null }, feeds); Object.assign(d.money, money); return d; };
+const bals = (...rows) => ({ balances: rows.map(([type, amount]) => ({ type, amount, currency: 'GBP', at: null })) });
+const settle = page => page.waitForTimeout(400);
+
+test('bank feeds: the relay address is tidied up, checked, and a wrong one refused', skip, async t => {
+  const relay = fakeRelay({ '/health': { ok: true, checks: [{ ok: true, text: 'Application ID is set' }] } });
+  const page = await open(t, { setup: relay.setup });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /Bank feedsoff/);
+  assert.ok(await page.$('#feeds details[data-key="feedsetup"]'), 'how to set it up is there, folded');
+  // pasted however it comes: no https, a path and a slash on the end
+  await page.fill('#fb_relay', 'decs-bank.test.workers.dev/some/path/');
+  await page.press('#fb_relay', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).feeds.relay, RELAY);
+  assert.match(await page.$eval('#feeds .row', e => e.textContent), /decs-bank\.test\.workers\.dev · Ready/);
+  assert.deepEqual(relay.calls.map(c => c.path), ['/health'], 'checked as soon as it is saved');
+  assert.equal(await page.$eval('#undoBtn', b => b.hidden), true, 'a setting, not a figure: nothing to undo');
+  // a plain http address is not one the relay can be at
+  await page.click('[data-act="feedRelayEdit"]'); await page.waitForTimeout(150);
+  await page.fill('#fb_relay', 'http://example.com'); await page.press('#fb_relay', 'Tab'); await settle(page);
+  assert.match(await page.$eval('#toast', e => e.textContent), /isn't a web address/);
+  assert.equal((await stored(page)).feeds.relay, RELAY, 'left as it was');
+});
+
+test('bank feeds: choose the bank, approve it there, come back, and the balance fills itself in', skip, async t => {
+  let claims = 0;
+  const relay = fakeRelay({
+    '/link': { url: 'https://auth.enablebanking.test/ais/start?sessionid=abc', until: '2027-03-08T08:00:00.000Z' },
+    '/claim': () => ++claims < 2 ? { waiting: true } : { session: 'sess-new-0001', bank: 'Barclays Personal', country: 'GB', until: '2027-03-08T09:00:00Z',
+      accounts: [{ uid: 'acc-sav-0001', label: 'Rainy Day Saver', type: 'SVGS', currency: 'GBP', ends: '9911', limit: null, hash: 'x' },
+        { uid: 'acc-cur-0001', label: 'Bank Account', type: 'CACC', currency: 'GBP', ends: '5678', limit: 500, hash: 'y' }] },
+    // £500 overdraft inside the available figure, and £60 still pending
+    '/balances': call => call.q.account === 'acc-cur-0001' ? bals(['ITBD', '300.00'], ['ITAV', '740.00']) : bals(['ITBD', '2500.00']),
+  });
+  const page = await open(t, { data: withFeeds({}), setup: async p => {
+    await relay.setup(p);
+    await p.context().route('https://auth.enablebanking.test/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Your bank</p>' }));
+  } });
+  assert.deepEqual(relay.reads(), [], 'nothing linked, nothing read');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="feedPick"][data-slot="bank"]'); await page.waitForSelector('#fb_pick');
+  assert.deepEqual(await page.$$eval('#fb_pick option', o => o.map(x => x.textContent)), ['Choose…', 'American Express', 'Barclays Personal', 'Monzo']);
+  await page.selectOption('#fb_pick', 'Barclays Personal');
+  await page.click('[data-act="feedConnect"][data-slot="bank"]');
+  await page.waitForSelector('a[data-act="feedGo"]');
+  const go = await page.$eval('a[data-act="feedGo"]', a => ({ href: a.href, text: a.textContent, target: a.target }));
+  assert.deepEqual(go, { href: 'https://auth.enablebanking.test/ais/start?sessionid=abc', text: 'Go to Barclays Personal', target: '_blank' });
+  const started = relay.calls.find(c => c.path === '/link').body;
+  assert.equal(started.name, 'Barclays Personal'); assert.equal(started.country, 'GB');
+  assert.match(started.state, /^[A-Za-z0-9_-]{24}$/, 'a random ticket to collect the link with');
+  assert.equal(started.back, origin + '/index.html');
+  assert.equal((await stored(page)).feeds.pending.state, started.state, 'kept, in case the phone closes the app meanwhile');
+
+  // off to the bank, and back
+  const [bankPage] = await Promise.all([page.waitForEvent('popup'), page.click('a[data-act="feedGo"]')]);
+  await bankPage.close();
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('decs-stuff-v1')).money.balance === 240, null, { timeout: 15000 });
+  assert.ok(claims >= 2, 'asked again until the bank had answered');
+  assert.ok(relay.calls.filter(c => c.path === '/claim').every(c => c.q.state === started.state));
+  const s = await stored(page);
+  assert.equal(s.feeds.pending, null);
+  assert.equal(s.feeds.bank.session, 'sess-new-0001');
+  assert.equal(s.feeds.bank.account, 'acc-cur-0001', 'the current account, not the savings');
+  assert.deepEqual(relay.reads(), ['acc-cur-0001']);
+  assert.equal(s.money.balance, 240, 'the available figure, less the overdraft it had in it');
+  assert.equal(s.money.balanceOn, '2026-09-09', 'dated today, as if typed');
+  assert.deepEqual(s.money.balanceLog.slice(-1)[0], { on: '2026-09-09', balance: 240, adj: 0 }, 'and logged for the spending sums');
+  assert.match(await page.$eval('.feedrow[data-slot="bank"]', e => e.textContent), /Barclays Personal.*Bank Account ••5678 · £240\.00 at \d\d:\d\d · until 8\sMar\s2027/);
+
+  await goTab(page, 'money'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('[data-set="money.balance"]', e => e.value), '240');
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent), /From Barclays Personal at \d\d:\d\d\.Refresh/);
+  assert.equal(await page.$eval('#undoBtn', b => b.getAttribute('aria-label')), 'Undo the balance from Barclays Personal');
+  // undo takes the figure back, never the link
+  await page.click('#undoBtn'); await page.waitForTimeout(300);
+  const u = await stored(page);
+  assert.equal(u.money.balance, 1000);
+  assert.equal(u.feeds.bank.session, 'sess-new-0001');
+  // another account on the same link, chosen in Settings, is read at once
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await unfold(page, 'feedmanage');
+  await page.selectOption('#feeds select[data-feed-account="bank"]', 'acc-sav-0001'); await settle(page);
+  assert.deepEqual(relay.reads(), ['acc-cur-0001', 'acc-sav-0001']);
+  assert.equal((await stored(page)).money.balance, 2500);
+});
+
+test('bank feeds: a bank that turns the link down, or passes on no accounts, says so and links nothing', skip, async t => {
+  let answer = { error: 'access_denied', message: 'Cancelled by user' };
+  const relay = fakeRelay({ '/link': { url: 'https://auth.enablebanking.test/x' }, '/claim': () => answer });
+  const page = await open(t, { data: withFeeds({}), setup: relay.setup });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('a[data-act="feedGo"]');
+  assert.equal(relay.calls.find(c => c.path === '/link').body.name, 'American Express', 'the card needs no choosing');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /American Express didn't link: Cancelled by user\./);
+  assert.equal((await stored(page)).feeds.amex, null);
+  answer = { session: 'sess-x-0001', bank: 'American Express', until: null, accounts: [] };
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('a[data-act="feedGo"]');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /no accounts came back/);
+  assert.equal((await stored(page)).feeds.amex, null);
+  // and one started but given up on goes back to the button
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('[data-act="feedCancel"]');
+  answer = { waiting: true };
+  await page.click('[data-act="feedCancel"]'); await page.waitForTimeout(200);
+  assert.equal((await stored(page)).feeds.pending, null);
+  assert.ok(await page.$('[data-act="feedConnect"][data-slot="amex"]'));
+});
+
+test('bank feeds: the card fills in from American Express, and Pay now holds until the payment lands', skip, async t => {
+  let owed = '-912.40';
+  const relay = fakeRelay({ '/balances': () => bals(['ITBD', owed], ['ITAV', '4087.60']) });
+  const page = await open(t, { data: withFeeds({ amex: AMEX_LINK({ until: '2026-12-08T09:00:00Z' }) }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  assert.equal((await stored(page)).money.amex, 912.4, 'what is owed, not the credit left');
+  assert.equal(await page.$eval('[data-set="money.amex"]', e => e.value), '912.4');
+  assert.match(await page.$eval('.feedline[data-slot="amex"]', e => e.textContent), /From American Express at \d\d:\d\d/);
+  await page.click('[data-act="amexClear"]'); await settle(page);
+  let s = await stored(page);
+  assert.equal(s.money.amex, 0);
+  assert.deepEqual(s.money.amexHold, { was: 912.4, on: '2026-09-09' });
+  // American Express has not shown the payment yet: the figure it gives would put the card back
+  await page.click('[data-act="feedRefresh"][data-slot="amex"]'); await settle(page);
+  assert.equal((await stored(page)).money.amex, 0, 'still paid');
+  assert.match(await page.$eval('.feedline[data-slot="amex"]', e => e.textContent), /kept until American Express shows the payment, at most until 14\sSep/);
+  // and now it has, with a little spent on the card since
+  owed = '-12.40';
+  await page.click('[data-act="feedRefresh"][data-slot="amex"]'); await settle(page);
+  s = await stored(page);
+  assert.equal(s.money.amex, 12.4); assert.equal(s.money.amexHold, null);
+  // a figure typed by hand holds the same way
+  await page.fill('[data-set="money.amex"]', '0'); await page.press('[data-set="money.amex"]', 'Tab'); await settle(page);
+  assert.deepEqual((await stored(page)).money.amexHold, { was: 12.4, on: '2026-09-09' });
+  assert.deepEqual(relay.reads(), ['acc-amex-0001', 'acc-amex-0001', 'acc-amex-0001']);
+});
+
+test('bank feeds: read on opening and on coming back, but not more than every 15 minutes', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1180.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: relay.setup });
+  await settle(page);
+  assert.deepEqual(relay.reads(), ['acc-cur-0001'], 'read as the app opens');
+  await page.evaluate(() => { dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+  await settle(page);
+  assert.equal(relay.reads().length, 1, 'not again a moment later');
+  for (const [at, reads] of [['2026-09-09T08:50:00Z', 0], ['2026-09-09T08:40:00Z', 1]]) {
+    const r = fakeRelay({ '/balances': bals(['XPCD', '1180.00']) });
+    const p = await open(t, { data: withFeeds({ bank: BANK_LINK({ at, figure: 1180 }) }), setup: r.setup });
+    await settle(p);
+    assert.equal(r.reads().length, reads, `last read at ${at}`);
+  }
+});
+
+test('bank feeds: a link that has ended says so on Home and stops asking; one ending soon gives notice', skip, async t => {
+  const relay = fakeRelay({ '/balances': call => call.q.account === 'acc-cur-0001'
+    ? { status: 410, body: { error: 'EXPIRED_SESSION', message: 'Session is expired' } } : bals(['ITBD', '-50.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2026-09-14T09:00:00Z' }) }), setup: relay.setup,
+    allow: /Failed to load resource/ });
+  await settle(page);
+  assert.equal((await stored(page)).feeds.bank.gone, true);
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+  const attn = await page.$$eval('.attnrow', r => r.map(x => x.textContent.replace(/\s+/g, ' ')));
+  assert.ok(attn.some(x => /The Barclays Personal link has ended\. Your balance has stopped updating/.test(x)), attn.join(' | '));
+  assert.ok(attn.some(x => /The American Express link ends in 5 days\./.test(x)), attn.join(' | '));
+  assert.equal(await page.$eval('.attnrow.bad', e => e.dataset.tab), 'settings', 'one tap to where it is fixed');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.equal(relay.reads().filter(a => a === 'acc-cur-0001').length, 1, 'an ended link is not asked again');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('.feedrow[data-slot="bank"] [data-act="feedConnect"][data-bank="Barclays Personal"]'), 'connect again, to the same bank');
+  assert.ok(await page.$('.feedrow[data-slot="amex"] [data-act="feedConnect"]'), 'and the card, before it runs out');
+});
+
+test('bank feeds: no signal leaves the last figure alone and says so', skip, async t => {
+  const relay = fakeRelay({ '/balances': 'abort' });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK({ at: '2026-09-08T18:02:00Z', figure: 1000 }) }), tab: 'money', setup: relay.setup,
+    allow: /Failed to load resource/ });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 1000);
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent), /The relay could not be reached\. Showing the last figure\./);
+  assert.equal(await page.$eval('.feedline[data-slot="bank"]', e => e.className), 'feedline bad');
+});
+
+test('bank feeds: a figure arriving while a box is being typed in waits, and the typing is kept', skip, async t => {
+  let answer;
+  const held = new Promise(r => { answer = r; });
+  const relay = fakeRelay({ '/balances': () => held });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await unfold(page, 'nowset');
+  await page.click('[data-set="money.buffer"]');
+  await page.fill('[data-set="money.buffer"]', '45');
+  answer(bals(['XPCD', '880.00'])); await settle(page);
+  assert.equal((await stored(page)).money.balance, 880, 'the figure is in');
+  assert.equal(await page.$eval('[data-set="money.buffer"]', e => e.value), '45', 'and the box still has what was typed');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.buffer');
+  await page.press('[data-set="money.buffer"]', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).money.buffer, 45);
+  assert.equal(await page.$eval('[data-set="money.balance"]', e => e.value), '880', 'drawn once the box was left');
+});
+
+test('bank feeds: undo, a restored backup and clearing the data all keep this phone\'s links', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  await unfold(page, 'nowset');
+  await page.fill('[data-set="money.buffer"]', '50'); await page.press('[data-set="money.buffer"]', 'Tab'); await settle(page);
+  await page.click('#undoBtn'); await settle(page);
+  assert.equal((await stored(page)).feeds.bank.session, 'sess-bank-0001', 'undo');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  const old = JSON.parse(JSON.stringify(SAMPLE)); old.feeds = { relay: 'https://someone-else.workers.dev', bank: null, amex: AMEX_LINK(), pending: null };
+  await page.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+  await settle(page);
+  let f = (await stored(page)).feeds;
+  assert.equal(f.relay, RELAY, 'this phone\'s relay'); assert.equal(f.bank.session, 'sess-bank-0001', 'and its own link');
+  assert.equal(f.amex.session, 'sess-amex-0001', 'what the backup had and this phone had not');
+  await page.click('[data-act="reset"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('#dlgForm p', e => e.textContent), /Your bank feeds stay linked/);
+  await page.click('#dlgForm button[value="ok"]'); await settle(page);
+  f = (await stored(page)).feeds;
+  assert.equal(f.bank.session, 'sess-bank-0001', 'clearing the figures');
+});
+
+test('bank feeds: disconnecting ends the link at the bank and leaves the figures as they are', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '640.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: relay.setup });
+  await settle(page);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await unfold(page, 'feedmanage');
+  await page.click('[data-act="feedDrop"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('#dlgTitle', e => e.textContent), /Disconnect Barclays Personal\?/);
+  await page.click('#dlgForm button[value="ok"]'); await settle(page);
+  const s = await stored(page);
+  assert.equal(s.feeds.bank, null);
+  assert.equal(s.money.balance, 640, 'the last figure stays');
+  assert.deepEqual(relay.calls.filter(c => c.path === '/unlink').map(c => c.body), [{ session: 'sess-bank-0001' }]);
+  await goTab(page, 'money'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('.feedline', e => e.textContent), /Typed by you\.Read it from your bank/);
+});
+
+test('bank feeds: a backup with links in it that do not hang together is tidied, not trusted', skip, async t => {
+  const bad = withFeeds({ relay: 'javascript:alert(1)', bank: { session: 'x', accounts: [{ uid: 7 }] },
+    amex: AMEX_LINK({ account: 'not-one-of-its-own', figure: 'lots', at: 'whenever' }),
+    pending: { slot: '__proto__', state: 'Zq8x0aB3cD4eF5gH6iJ7kL', url: 'https://x', at: '2026-09-09T08:00:00Z' } },
+    { amexHold: { was: 'some', on: '2026-09-09' } });
+  const page = await open(t, { data: bad });
+  const s = await stored(page);
+  assert.equal(s.feeds.relay, null);
+  assert.equal(s.feeds.bank, null, 'no account it can read');
+  assert.equal(s.feeds.amex.account, 'acc-amex-0001');
+  assert.equal(s.feeds.amex.figure, null); assert.equal(s.feeds.amex.at, null);
+  assert.equal(s.feeds.pending, null);
+  assert.equal(s.money.amexHold, null);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#fb_relay'), 'no relay: asks for one');
 });

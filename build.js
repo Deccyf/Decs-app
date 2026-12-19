@@ -16,7 +16,7 @@ const read = p => fs.readFileSync(path.join(__dirname, 'src', p), 'utf8');
 const calc = () => read('calc/index.js').replace(/^[ \t]*\/\/@include (\S+)\n/gm, (m, f) => read('calc/' + f));
 const APP = ['state.js', 'normalize.js', 'pin.js', 'ui.js', 'render.js', 'chart.js',
   'screens/home.js', 'screens/pay.js', 'screens/money.js', 'screens/lists.js', 'screens/wifi.js', 'screens/games.js', 'screens/more.js', 'screens/settings.js',
-  'events.js', 'boot.js'].map(f => 'app/' + f);
+  'feeds.js', 'events.js', 'boot.js'].map(f => 'app/' + f);
 const sources = () => (read('calc/index.js').match(/\/\/@include/g) || []).length + 1 + APP.length + 3;
 const text = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
