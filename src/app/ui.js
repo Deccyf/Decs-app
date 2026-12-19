@@ -1,6 +1,14 @@
 
 /* ---------- small html helpers ---------- */
-const tile = (cls, cap, val, sub, icon = '', extra = '') => `<div class="tile ${cls}">${icon ? `<i class="ico">${icon}</i>` : ''}<div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div>${extra}</div>`;
+/* A figure in a box. Given go (the data- attributes of where it leads), it is
+   one tap from the screen it comes from: the whole box, or, where the box
+   holds buttons of its own, the figure at the top of it. */
+const tile = (cls, cap, val, sub, icon = '', extra = '', go = '') => {
+  const body = `<div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div>`;
+  const chev = '<i class="chev" aria-hidden="true">›</i>';
+  if (go && !extra) return `<button type="button" class="tile ${cls} tap" ${go}>${icon ? `<i class="ico">${icon}</i>` : ''}${body}${chev}</button>`;
+  return `<div class="tile ${cls}">${icon ? `<i class="ico">${icon}</i>` : ''}${go ? `<button type="button" class="tiletap" ${go}>${body}${chev}</button>` : body}${extra}</div>`;
+};
 /* £1,342.18 with the pence a size down, the way a bank shows a balance: the
    pounds are what is read at a glance. The words are unchanged. */
 const pence = s => String(s).replace(/(\.\d\d)$/, '<small class="p">$1</small>');

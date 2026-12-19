@@ -38,7 +38,7 @@ const FEED_GONE = ['EXPIRED_SESSION', 'REVOKED_SESSION', 'CLOSED_SESSION', 'SESS
   'ACCOUNT_DOES_NOT_EXIST', 'ASPSP_ACCOUNT_NOT_ACCESSIBLE', 'WRONG_SESSION_STATUS'];
 // what is going on now: in memory only, like the Wi-Fi check's run
 const feedRun = { busy: {}, tried: {}, wait: {}, err: {}, note: {}, claiming: false, claimT: null, claimUntil: 0,
-  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false };
+  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false, edit: {}, pulling: false };
 
 const feedsOn = () => !PAY_ONLY && !!S && !!S.feeds && !!S.feeds.relay;
 function feedLinked(slot) { return feedsOn() && isObj(S.feeds[slot]) ? S.feeds[slot] : null; }
@@ -156,6 +156,7 @@ async function feedRefresh(slot, byHand) {
       if (feedLinked(slot) !== now) return;
     }
     feedApply(slot, now, pick, byHand, txns);
+    return true;
   } catch (e) {
     feedRun.err[slot] = e;
     const now = feedLinked(slot);
@@ -173,6 +174,7 @@ async function feedRefresh(slot, byHand) {
    unless a figure typed since is waiting for a payment to land. */
 function feedApply(slot, x, pick, byHand, txns) {
   const m = S.money, tod = C.today();
+  if (!midEdit()) feedRun.edit[slot] = false;
   x.figure = pick.amount; x.how = pick.how; x.at = new Date().toISOString(); x.gone = false;
   let label = null, ticked = [];
   if (txns) { x.seen = txns.slice(0, FEED_SEEN_MAX); x.txnAt = x.at; }
@@ -199,7 +201,7 @@ function feedApply(slot, x, pick, byHand, txns) {
   }
   if (label) feedCommit(label); else { quietSave(); softRender(); }
   if (ticked.length) toast(`${feedList(ticked.map(t => t.name))} ${ticked.length === 1 ? 'has' : 'have'} left ${x.bank}: ticked off`, UNDO);
-  else if (byHand) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
+  else if (byHand === true) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
 }
 const feedList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 /* Bills still to come whose payment the bank shows has left: ticked off, the
@@ -254,6 +256,60 @@ function feedHoldCard() {
   const x = feedLinked('amex');
   S.money.amexHold = x && x.figure !== null && x.figure !== undefined ? { was: x.figure, on: C.today() } : null;
 }
+
+/* ---------- pull to refresh ----------
+   On Home and Money, pulling down from the top reads every link again, the
+   way a bank's app does. A finger that starts anywhere but the very top of
+   the page, or while a box is being typed in, scrolls as normal. */
+const FEED_PULL_PX = 70;
+function feedPullable() {
+  return feedsOn() && (tab === 'home' || tab === 'money') && !midEdit() && !$('#dlg[open]') && !$('#lock:not([hidden])')
+    && Object.keys(FEED_SLOTS).some(k => feedLinked(k) && !feedLinked(k).gone);
+}
+async function feedPull() {
+  if (feedRun.pulling) return;
+  const slots = Object.keys(FEED_SLOTS).filter(k => feedLinked(k) && !feedLinked(k).gone);
+  if (!slots.length) return;
+  feedRun.pulling = true; feedPtr(1, true);
+  try {
+    const ok = await Promise.all(slots.map(k => feedRefresh(k, 'pull')));
+    // a toast with something to do in it (a bill ticked off, with Undo) is left showing
+    const t = $('#toast');
+    if (ok.every(Boolean) && !(t.classList.contains('show') && t.querySelector('button')))
+      toast(`Updated from ${feedList(slots.map(k => feedLinked(k) ? feedLinked(k).bank : FEED_SLOTS[k].fallback))}`);
+  } finally { feedRun.pulling = false; feedPtr(0); }
+}
+/* The round arrow that comes down with the finger, and spins while reading. */
+function feedPtr(f, spin) {
+  const el = $('#ptr');
+  if (!el) return;
+  el.classList.toggle('spin', !!spin);
+  el.classList.toggle('ready', f >= 1);
+  el.style.setProperty('--pull', Math.max(0, Math.min(f, 1.4)).toFixed(3));
+  el.hidden = !(f > 0 || spin);
+}
+(() => {
+  let y0 = null, dy = 0;
+  document.addEventListener('touchstart', e => {
+    y0 = null;
+    if (e.touches.length !== 1 || window.scrollY > 0 || feedRun.pulling || !feedPullable()) return;
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (window.scrollY > 0 || dy <= 0) { feedPtr(0); return; }
+    feedPtr(dy / FEED_PULL_PX);
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    const go = dy >= FEED_PULL_PX && window.scrollY <= 0;
+    y0 = null; dy = 0;
+    if (go) feedPull(); else feedPtr(0);
+  };
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', () => { y0 = null; dy = 0; if (!feedRun.pulling) feedPtr(0); }, { passive: true });
+})();
 
 /* ---------- linking ---------- */
 function feedState() {
@@ -422,6 +478,15 @@ function feedManage() {
       <div class="btnrow"><button class="btn danger sm" data-act="feedDrop" data-slot="${k}">Disconnect ${esc(x.bank)}</button></div></div>`; }).join('')
     + '<div class="note">Disconnecting ends the link at the bank too. The figures stay as they are, and go back to being typed.</div>');
 }
+/* Money: a figure the bank fills in is shown, not offered as a box to type
+   in, since it keeps itself up to date. Edit opens the box for the times it
+   is wrong; Done folds it away again. */
+function feedFigure(slot, label, shown, box) {
+  if (PAY_ONLY || !feedLinked(slot)) return box;
+  if (feedRun.edit[slot]) return box + `<div class="btnrow end"><button class="linkbtn" data-act="feedEditDone" data-slot="${slot}">Done</button></div>`;
+  return `<div class="readrow${slot === 'bank' ? ' mt12' : ''}" data-slot="${slot}"><div class="l"><small>${esc(label)}</small><b>${shown}</b></div>
+    <button class="linkbtn" data-act="feedEdit" data-slot="${slot}" aria-label="Edit ${esc(label.toLowerCase())}">Edit</button></div>`;
+}
 /* Money: under the figure the link fills in, where it came from and when. */
 function feedLine(slot) {
   if (PAY_ONLY) return '';
@@ -476,6 +541,12 @@ function feedNudges(tod) {
 /* ---------- what the buttons do ---------- */
 const FEED_ACTIONS = {
   feedRefresh(d) { feedRefresh(d.slot, true); },
+  feedEdit(d) {
+    feedRun.edit[d.slot] = true; render();
+    const el = $(`[data-set="money.${d.slot === 'bank' ? 'balance' : 'amex'}"]`);
+    if (el) { el.focus(); if (el.select) el.select(); }
+  },
+  feedEditDone(d) { feedRun.edit[d.slot] = false; render(); },
   feedCheck() { feedCheck(); },
   feedRelayEdit() { feedRun.editRelay = true; render(); const el = $('#fb_relay'); if (el) el.focus(); },
   feedRelayDone() { feedRun.editRelay = false; render(); },

@@ -42,7 +42,8 @@ function flowCard(m, fl) {
     else if (fl.intoOverdraft) h += `<div class="banner"><b>Into your overdraft.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))} — ${C.gbp(fl.headroom)} of your ${C.gbp(fl.overdraft, 0)} limit still spare.</div>`;
     else if (fl.low && fl.buffer && fl.low.bal < fl.buffer) h += `<div class="banner"><b>It gets tight.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))}, under your ${C.gbp(fl.buffer, 0)} buffer.</div>`;
   } else h += `<div class="banner info">Type today's bank balance and this works out what is free to spend before ${esc(C.fmtD(fl.to))}, with each bill taken on the day it leaves.</div>`;
-  h += `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>
+  h += feedFigure('bank', fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', pence(C.gbp(S.money.balance)),
+      `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>`) + `
       ${feedLine('bank')}
       ${fl.paydayPassed ? `<div class="banner mt12"><b>Pay day has been since you typed this.</b> The figures above are worked forward from ${esc(C.fmtD(fl.typedOn))} — check your bank and retype it.${fl.amex ? ` Paid the card? Press <b>Pay now</b> under American Express.` : ''}</div>`
       : fl.staleDays >= 14 ? `<div class="banner mt12"><b>That balance is ${fl.staleDays} days old.</b> Only bills have come off it since — anything you've actually spent hasn't. Check your bank and retype it.</div>` : ''}
@@ -96,7 +97,7 @@ function stillToLeave(fl) {
 /* The credit card: what is owed on it, and Pay now for when it has been paid. */
 function amexCard(fl) {
   return `<div class="card"><h2>American Express${fl.amex ? `<span class="hint">${C.gbp(fl.amex)} owed</span>` : ''}</h2>
-    <div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>
+    ${feedFigure('amex', 'Card balance owed', pence(C.gbp(C.num(S.money.amex))), `<div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>`)}
     ${feedLine('amex')}
     ${fl.amex || S.money.amexUndo ? `<div class="btnrow">
         ${fl.amex ? `<button class="btn teal" data-act="amexClear">Pay now</button>` : ''}

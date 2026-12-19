@@ -380,7 +380,13 @@ open.
 **It looks like a bank's app.** Home opens on one card in colour, Safe to
 spend, with the accounts it is worked from listed under it (the current account
 and the Amex card, each saying whether it was read from the bank or typed, and
-when), then the other headline figures as a list of rows with icons. Amounts
+when), then the other headline figures as a list of rows with icons. Each
+figure is one tap from the screen it comes from (`tile(…, go)`): Safe to spend
+opens the cash flow, Next pay day opens Pay, and so on. With a link to the bank,
+pulling down from the top of Home or Money reads every link again
+(`feedPull()`), and Money shows the linked balance and card as figures with an
+Edit link rather than boxes to type in (`feedFigure()`). Games, house jobs and
+collections are at a glance at the top of More, not on Home. Amounts
 show the pence a size down (`pence()`), labels are in sentence case rather than
 capitals, buttons are pills, the section switchers are a grey track with the
 chosen one lifted out, and a plain yes-or-no question comes up from the bottom

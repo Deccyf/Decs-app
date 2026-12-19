@@ -55,11 +55,11 @@ const freeze = iso => `(() => { const R = Date, F = new R('${iso}T09:00:00Z').ge
 /* Lists, Games and Wi-Fi are sections of the More tab: going to one is More, then its section. */
 const MORE = ['lists', 'games', 'wifi'];
 async function goTab(page, tab) {
-  if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`[data-act="moreTab"][data-v="${tab}"]`); }
+  if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`.subnav [data-act="moreTab"][data-v="${tab}"]`); }
   else await page.click(`.tabs button[data-tab="${tab}"]`);
 }
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, hasTouch: touch });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
   if (setup) await setup(page);                       // anything the page needs before it starts, such as a pretend relay
@@ -867,7 +867,7 @@ test('Home is a dashboard: attention items, this week, and headline tiles', skip
   data.money.savings = { balance: 400, monthly: 100, goals: [{ id: 'p1', name: 'Holiday', cost: 1000 }] };
   const page = await open(t, { on: '2026-09-09', data });   // 16 days to pay day, balance 8 days old
   const heads = await page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(heads, ['Needs a look', 'This week', 'Saving', 'Everything else']);
+  assert.deepEqual(heads, ['Needs a look', 'This week', 'Saving'], 'games, jobs and cards are under More');
 
   const attn = await page.$$eval('.attnrow', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
   assert.ok(attn.some(x => /Balance is 8 days old/.test(x)), 'stale balance flagged');
@@ -882,6 +882,14 @@ test('Home is a dashboard: attention items, this week, and headline tiles', skip
   const tiles = await page.$$eval('.tile .cap', es => es.map(e => e.textContent));
   assert.deepEqual(tiles, ['Safe to spend', 'Next pay day', 'Saved this year', 'Savings less short-term debt']);
   assert.match(await page.$eval('.tiles', e => e.textContent), /in 16 days · Fri\s25\sSep/);
+  // each figure is one tap from where it comes from
+  for (const [cap, title, sec] of [['Next pay day', 'Pay', null], ['Saved this year', 'Money', 'history'], ['Savings less short-term debt', 'Money', 'saving'], ['Safe to spend', 'Money', 'now']]) {
+    await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+    await page.click(`.tiles.home button:has(.cap:text-is("${cap}"))`); await page.waitForTimeout(250);
+    assert.equal(await page.$eval('#title', e => e.textContent), title, cap);
+    if (sec) assert.equal(await page.$eval('.subnav [data-act="moneyTab"][aria-pressed="true"]', e => e.dataset.v), sec, cap);
+  }
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
 
   await page.click('.attnrow'); await page.waitForTimeout(300);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Money', 'an attention row opens the section that deals with it');
@@ -1774,8 +1782,8 @@ test('undated games sit at the bottom of the log, and a game dated ahead is not 
   data.games = [{ id: 'a', game: 'Halo', date: null, notes: '' }, { id: 'b', game: 'DOOM 64', date: '2026-08-14', notes: '' },
     { id: 'c', game: 'Zelda', date: '2026-09-15', notes: '' }];
   const page = await open(t, { on: '2026-09-09', data });
-  assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')), /DOOM 64\s*last completed · 26 days ago/);
   await goTab(page, 'games'); await page.waitForTimeout(250);
+  assert.match(await page.$eval('.glance', e => e.textContent.replace(/\s+/g, ' ')), /Last completed: DOOM 64, 26 days ago/);
   assert.deepEqual(await page.$$eval('.yearhead', hs => hs.map(h => h.textContent.split(' ·')[0])), ['2026', 'undated']);
 });
 
@@ -2458,19 +2466,26 @@ test('four tabs: Lists, Games and Wi-Fi live under More, each a tap away', skip,
   const page = await open(t);
   assert.deepEqual(await page.$$eval('.tabs [role="tab"]', bs => bs.map(b => b.textContent.trim())), ['Home', 'Pay', 'Money', 'More']);
   await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
-  assert.deepEqual(await page.$$eval('[data-act="moreTab"]', bs => bs.map(b => b.textContent)), ['House & cards', 'Games', 'Wi-Fi']);
+  assert.deepEqual(await page.$$eval('.subnav [data-act="moreTab"]', bs => bs.map(b => b.textContent)), ['House & cards', 'Games', 'Wi-Fi']);
+  assert.deepEqual(await page.$$eval('.glance .stat', bs => bs.map(b => b.textContent)), ['1games this year', '0/1house jobs', '100%collections'],
+    'the rest at a glance, moved here from Home');
   assert.equal(await page.$eval('#title', e => e.textContent), 'House & cards', 'More opens on the house jobs and cards');
-  await page.click('[data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
+  await page.click('.subnav [data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
   // More comes back to the section it was left on
   await page.click('.tabs button[data-tab="home"]'); await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
-  // Home's shortcuts land on More, on the right section, with More lit up in the bar
-  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
-  await page.click('#view [data-act="tab"][data-tab="games"]'); await page.waitForTimeout(200);
+  // each figure at the top is the way into its section
+  await page.click('.glance .stat[data-v="games"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Games');
   assert.equal(await page.$eval('.tabs button.on', e => e.dataset.tab), 'more');
-  assert.equal(await page.$eval('[data-act="moreTab"][aria-pressed="true"]', e => e.dataset.v), 'games');
+  assert.equal(await page.$eval('.subnav [data-act="moreTab"][aria-pressed="true"]', e => e.dataset.v), 'games');
+  // and a link elsewhere that names a section still lands on More, on that section
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+  await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'tab'; b.dataset.tab = 'lists'; b.id = 'x'; document.getElementById('view').append(b); });
+  await page.click('#x'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'House & cards');
+  assert.equal(await page.$eval('.tabs button.on', e => e.dataset.tab), 'more');
 });
 
 test('undo brings back the More section the change was made on', skip, async t => {
@@ -2641,7 +2656,8 @@ test('bank feeds: choose the bank, approve it there, come back, and the balance 
   assert.match(await page.$eval('.feedrow[data-slot="bank"]', e => e.textContent), /Barclays Personal.*Bank Account ••5678 · £240\.00 at \d\d:\d\d · until 8\sMar\s2027/);
 
   await goTab(page, 'money'); await page.waitForTimeout(200);
-  assert.equal(await page.$eval('[data-set="money.balance"]', e => e.value), '240');
+  assert.equal(await page.$('[data-set="money.balance"]'), null, 'kept up to date, so no box to type in');
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /Bank balance today\s*£240\.00\s*Edit/);
   assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent), /From Barclays Personal at \d\d:\d\d\.Refresh/);
   assert.equal(await page.$eval('#undoBtn', b => b.getAttribute('aria-label')), 'Undo the balance from Barclays Personal');
   // undo takes the figure back, never the link
@@ -2686,7 +2702,7 @@ test('bank feeds: the card fills in from American Express, and Pay now holds unt
   const page = await open(t, { data: withFeeds({ amex: AMEX_LINK({ until: '2026-12-08T09:00:00Z' }) }), tab: 'money', setup: relay.setup });
   await settle(page);
   assert.equal((await stored(page)).money.amex, 912.4, 'what is owed, not the credit left');
-  assert.equal(await page.$eval('[data-set="money.amex"]', e => e.value), '912.4');
+  assert.match(await page.$eval('.readrow[data-slot="amex"]', e => e.textContent), /Card balance owed\s*£912\.40/);
   assert.match(await page.$eval('.feedline[data-slot="amex"]', e => e.textContent), /From American Express at \d\d:\d\d/);
   await page.click('[data-act="amexClear"]'); await settle(page);
   let s = await stored(page);
@@ -2702,6 +2718,8 @@ test('bank feeds: the card fills in from American Express, and Pay now holds unt
   s = await stored(page);
   assert.equal(s.money.amex, 12.4); assert.equal(s.money.amexHold, null);
   // a figure typed by hand holds the same way
+  await page.click('[data-act="feedEdit"][data-slot="amex"]'); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.amex', 'Edit opens the box, ready to type');
   await page.fill('[data-set="money.amex"]', '0'); await page.press('[data-set="money.amex"]', 'Tab'); await settle(page);
   assert.deepEqual((await stored(page)).money.amexHold, { was: 12.4, on: '2026-09-09' });
   assert.deepEqual(relay.reads(), ['acc-amex-0001', 'acc-amex-0001', 'acc-amex-0001']);
@@ -2779,6 +2797,44 @@ test('bank feeds: payments are read at most once an hour, and a bank that will n
   assert.equal(await page.$('#went'), null);
 });
 
+test('bank feeds: a linked balance is shown rather than typed, with Edit for when it is wrong', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  assert.equal(await page.$('[data-set="money.balance"]'), null);
+  await page.click('[data-act="feedEdit"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.balance');
+  await page.fill('[data-set="money.balance"]', '950'); await page.press('[data-set="money.balance"]', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).money.balance, 950, 'typed, and used until the next reading');
+  assert.ok(await page.$('[data-set="money.balance"]'), 'the box stays open until Done');
+  await page.click('[data-act="feedEditDone"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /£950\.00/);
+});
+
+test('bank feeds: pulling down from the top of Home reads every link again', skip, async t => {
+  let n = 0;
+  const relay = fakeRelay({ '/balances': c => c.q.account === 'acc-amex-0001' ? bals(['ITBD', '-100.00']) : bals(['XPCD', String(1000 + 10 * n++)]) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2027-03-08T09:00:00Z' }) }), setup: relay.setup, touch: true });
+  await settle(page);
+  assert.equal(relay.reads().length, 2, 'both read on opening');
+  const pull = (dy) => page.evaluate(dy => {
+    const at = y => [new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: y })];
+    const fire = (type, y) => document.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : at(y), changedTouches: at(y), bubbles: true }));
+    fire('touchstart', 150); fire('touchmove', 150 + dy / 2);
+    const mid = { shown: !document.getElementById('ptr').hidden };
+    fire('touchmove', 150 + dy); fire('touchend', 150 + dy);
+    return mid;
+  }, dy);
+  assert.deepEqual(await pull(40), { shown: true }, 'the arrow comes down with the finger');
+  await settle(page);
+  assert.equal(relay.reads().length, 2, 'not far enough: nothing read');
+  await pull(120); await settle(page);
+  assert.deepEqual(relay.reads().slice(2).sort(), ['acc-amex-0001', 'acc-cur-0001'], 'far enough: both read again, inside 15 minutes');
+  assert.equal((await stored(page)).money.balance, 1010);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Updated from Barclays Personal and American Express/);
+  assert.equal(await page.$eval('#ptr', e => e.hidden), true, 'and the arrow goes once it is done');
+});
+
 test('bank feeds: a bank that does not say its overdraft limit has the one set here taken off', skip, async t => {
   const relay = fakeRelay({ '/balances': bals(['ITBD', '300.00'], ['ITAV', '740.00']) });   // £500 overdraft in it, £60 pending
   const link = BANK_LINK(); link.accounts[0].limit = null;
@@ -2846,7 +2902,7 @@ test('bank feeds: a figure arriving while a box is being typed in waits, and the
   assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.buffer');
   await page.press('[data-set="money.buffer"]', 'Tab'); await settle(page);
   assert.equal((await stored(page)).money.buffer, 45);
-  assert.equal(await page.$eval('[data-set="money.balance"]', e => e.value), '880', 'drawn once the box was left');
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /£880\.00/, 'drawn once the box was left');
 });
 
 test('bank feeds: undo, a restored backup and clearing the data all keep this phone\'s links', skip, async t => {

@@ -56,7 +56,7 @@
    Base
    =================================================================== */
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;background:var(--bg);scroll-padding:84px 0 90px}
+html{-webkit-text-size-adjust:100%;background:var(--bg);scroll-padding:84px 0 90px;overscroll-behavior-y:contain}
 body{margin:0;font:16px/1.45 var(--sans);color:var(--ink);background:var(--bg);
   padding-bottom:calc(78px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 body.notabs{padding-bottom:24px}
@@ -575,3 +575,34 @@ a.btn{text-decoration:none}
 .feedrow .ico svg{width:20px;height:20px}
 .feedslot .btnrow{margin-top:8px}
 #feeds details .feedslot{border-bottom:0;padding-bottom:0}
+
+/* ---------- a figure that is one tap from where it comes from ---------- */
+.tile.tap{font:inherit;text-align:left;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent;margin:0}
+.tile.tap:active{background:var(--card-2)}
+.tiles.home .tile.plain.tap{grid-template-columns:40px 1fr auto 12px;grid-template-areas:"ico cap val chev" "ico sub val chev"}
+.tile .chev{font-style:normal;font-size:20px;line-height:1;color:var(--muted);opacity:.8}
+.tiles.home .tile.plain .chev{grid-area:chev;align-self:center;justify-self:end}
+.tiletap{display:block;position:relative;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0;margin:0;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:12px}
+.tiletap:active{opacity:.85}
+.tiletap .chev{position:absolute;right:0;top:-2px;color:rgba(255,255,255,.8);font-size:24px;opacity:1}
+.tile.hero .tiletap .cap{padding-right:24px}
+/* a figure the bank keeps up to date: shown, with Edit for when it is wrong */
+.readrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:var(--r);background:var(--card-2)}
+.readrow .l>small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
+.readrow .l b{display:block;font-size:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.readrow .l b small.p{font-size:.72em}
+.readrow .linkbtn{margin:0;padding:6px 0 6px 10px}
+/* the More screen's glance: each figure the way into its section */
+.glance .stat{border:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;width:100%}
+.glance .stat:active{background:var(--line)}
+/* pull to refresh */
+.ptr{position:fixed;z-index:7;left:50%;top:calc(env(safe-area-inset-top) + 62px);width:38px;height:38px;margin-left:-19px;border-radius:50%;
+  background:var(--card);color:var(--brand);box-shadow:var(--sh-2);display:grid;place-items:center;pointer-events:none;
+  transform:translateY(calc(var(--pull,0) * 46px - 30px)) rotate(calc(var(--pull,0) * 300deg));opacity:min(1,calc(var(--pull,0) * 1.4))}
+.ptr[hidden]{display:none}
+.ptr svg{width:20px;height:20px}
+.ptr.ready{color:var(--good)}
+.ptr.spin{opacity:1;transform:translateY(16px);animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:translateY(16px) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ptr.spin{animation:none}}

@@ -1,9 +1,9 @@
 /* ===== Home =====
    The dashboard: anything that needs a look, the week's payments, the next
-   pay day, the saving goal nearest to done, and the rest at a glance. Every
+   pay day and the saving goal nearest to done; the rest is under More. Every
    figure is worked out by the other screens' sums; this only picks from them. */
 function homeView() {
-  const m = C.moneyCalc(S.money, null, flowOpt()), p = payCalcNow(), g = C.gamesStats(S.games), cols = C.collections(S);
+  const m = C.moneyCalc(S.money, null, flowOpt()), p = payCalcNow();
   const nx = p.rows[p.nextIdx] || null, tod = C.today();
   const fl = C.runway(S.money, p, flowOpt());
   const per = C.periodFlows(S.money, p, flowOpt(), 1)[0] || null;
@@ -21,7 +21,6 @@ function homeView() {
   h += homeWeek(fl, nx, tod);
   h += homePay(nx);
   h += homeSaving(pots);
-  h += homeElse(g, cols);
   return { title: `${S.name || 'Dec'}'s Tracker`, sub: C.fmtD(tod), html: h };
 }
 
@@ -73,19 +72,20 @@ function homeAttention(m, p, fl, pots, tod) {
    it, and the other three as a list. Only the first is in colour: four bright
    boxes all shouted at once. */
 function homeTiles(fl, per, nx, yr, pots, tod) {
+  const to = (t, sec) => `data-act="tab" data-tab="${t}"${sec ? ` data-sec="${sec}"` : ''}`;
   const hero = fl.hasBal
     ? tile((fl.safe < 0 ? 'coral' : 'teal') + ' hero', 'Safe to spend', C.gbp(fl.safe, 0),
         fl.safe > 0 && fl.perDay != null && fl.days > 0 ? C.gbp(fl.perDay, 0) + ' a day for ' + fl.days + ' day' + (fl.days === 1 ? '' : 's')
-          : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)), '', homeAccounts(tod))
+          : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)), '', homeAccounts(tod), to('money', 'now'))
     : tile('teal hero', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
-        per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details');
+        per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details', '', '', to('money', 'now'));
   return `<div class="tiles home">${hero}
       ${tile('plain', 'Next pay day', nx && S.pay.salary ? C.gbp(nx.net, 0) : '–', !S.pay.salary ? 'add your salary under Pay'
-      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '', svg(ICONS.payday))}
+      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '', svg(ICONS.payday), '', to('pay'))}
       ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0),
-        yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '', svg(ICONS.saved))}
+        yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '', svg(ICONS.saved), '', to('money', 'history'))}
       ${tile('plain', 'Savings less ' + (pots.withLong ? 'debt' : 'short-term debt'), C.gbp(pots.net, 0),
-      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet', svg(ICONS.pots))}
+      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet', svg(ICONS.pots), '', to('money', 'saving'))}
     </div>`;
 }
 
@@ -151,14 +151,3 @@ function homeSaving(pots) {
   return h;
 }
 
-function homeElse(g, cols) {
-  let h = '';
-  const done = S.house.filter(j => j.status === 'Done').length, tot = S.house.length;
-  const tracked = cols.filter(c => c.total), have = tracked.reduce((a, c) => a + c.have, 0), all = tracked.reduce((a, c) => a + c.total, 0);
-  h += `<div class="card"><h2>Everything else</h2>
-      <div class="stats"><div class="stat"><b>${g.thisYear}</b><span>games this year</span></div><div class="stat"><b>${tot ? done + '/' + tot : '–'}</b><span>house jobs</span></div><div class="stat"><b>${all ? C.pct(have / all) : '–'}</b><span>collections</span></div></div>
-      ${g.last ? `<div class="row mt4"><div class="l"><b>${esc(g.last.game)}</b><small>last completed · ${
-      g.daysSince === 0 ? 'today' : g.daysSince === 1 ? 'yesterday' : g.daysSince + ' days ago'}</small></div></div>` : ''}
-      <div class="btnrow"><button class="btn ghost sm" data-act="tab" data-tab="lists">House &amp; cards</button><button class="btn ghost sm" data-act="tab" data-tab="games">Games</button></div></div>`;
-  return h;
-}
