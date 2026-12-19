@@ -58,7 +58,7 @@ async function goTab(page, tab) {
   if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`.subnav [data-act="moreTab"][data-v="${tab}"]`); }
   else await page.click(`.tabs button[data-tab="${tab}"]`);
 }
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false } = {}) {
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false, local = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, hasTouch: touch });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
@@ -66,7 +66,8 @@ async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = nul
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(origin + '/index.html');
+  // a passkey wants a real host name: 127.0.0.1 will not do, localhost will
+  await page.goto((local ? origin.replace('127.0.0.1', 'localhost') : origin) + '/index.html');
   if (data) await page.evaluate(d => localStorage.setItem('decs-stuff-v1', JSON.stringify(d)), data);
   await page.reload();
   await page.waitForSelector('#view .card, #view .banner', { timeout: 5000 });
@@ -329,6 +330,68 @@ test('turning the PIN off puts the data back in the clear', skip, async t => {
   await page.reload();
   await page.waitForSelector('#view .card', { timeout: 5000 });
   assert.equal(await page.evaluate(() => document.getElementById('lock').hidden), true, 'no lock screen');
+});
+
+/* A pretend Face ID: Chromium's virtual authenticator, with the PRF
+   extension, user verification always passing, set up before the app starts. */
+const faceId = async page => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable', { enableUI: false });
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+    transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+  page.faceId = { cdp, authenticatorId };
+};
+test('Face ID: turned on with the PIN, one tap opens the app, and changing the PIN turns it off', skip, async t => {
+  const PIN = '4829137';
+  const page = await open(t, { local: true, setup: faceId });
+  page.on('download', d => d.cancel().catch(() => {}));
+  await turnPinOn(page, PIN);
+  assert.match(await page.$eval('#view', e => e.textContent), /Unlock with this device’s lockOff: the PIN is typed each time/);
+  await page.click('[data-act="bioSetup"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]');
+  await page.waitForFunction(() => !!localStorage.getItem('decs-stuff-v1:bio'), null, { timeout: 8000 });
+  const rec = await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio'));
+  assert.deepEqual(Object.keys(JSON.parse(rec)).sort(), ['ct', 'id', 'iv', 'salt']);
+  assert.ok(!rec.includes(PIN), 'the PIN is kept encrypted, never as it is');
+  assert.match(await page.$eval('#view', e => e.textContent), /On: one look or touch opens the app/);
+
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  // it asks straight away, and with the face accepted the app opens without a tap
+  await page.waitForSelector('#lock[hidden]', { state: 'attached', timeout: 8000 });
+  assert.equal(await page.$eval('#pinIn', e => e.value), '', 'nothing left in the box');
+  assert.ok(await page.evaluate(() => !!cryptoKey), 'unlocked with the PIN Face ID gave back');
+
+  // a new PIN: the one kept for Face ID would no longer open anything, so it goes
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="changePin"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(900);
+  await page.fill('#dlgIn', '5551234'); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', '5551234'); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(900);
+  assert.equal(await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio')), null);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Turn this device’s lock back on in Settings/);
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  assert.equal(await page.$eval('#bioGo', b => b.hidden), true, 'only the PIN now');
+});
+
+test('Face ID: a kept PIN that no longer opens the figures is dropped, and the PIN asked for', skip, async t => {
+  const PIN = '4829137';
+  const page = await open(t, { local: true, setup: faceId });
+  page.on('download', d => d.cancel().catch(() => {}));
+  await turnPinOn(page, PIN);
+  await page.click('[data-act="bioSetup"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]');
+  await page.waitForFunction(() => !!localStorage.getItem('decs-stuff-v1:bio'), null, { timeout: 8000 });
+  // the figures sealed under another PIN, as a second tab changing it would leave them
+  await page.evaluate(async () => { await rekey('9998887'); });
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  await page.waitForFunction(() => /needs turning on again/.test(document.getElementById('lockErr').textContent), null, { timeout: 8000 });
+  assert.equal(await page.$eval('#bioGo', b => b.hidden), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio')), null);
+  await page.fill('#pinIn', '9998887'); await page.click('#lockGo');
+  await page.waitForSelector('#lock[hidden]', { state: 'attached', timeout: 8000 });
 });
 
 test('a short PIN is refused', skip, async t => {

@@ -22,6 +22,8 @@ function pinCard() {
       <div class="btnrow end">${pinIsSet()
         ? '<button class="btn ghost sm" data-act="changePin">Change</button><button class="btn danger sm" data-act="clearPin">Turn off</button>'
         : '<button class="btn sm" data-act="setPin">Set a PIN</button>'}</div></div>
+    ${pinIsSet() && bioAvail ? `<div class="row"><div class="l"><b>Unlock with ${esc(bioName())}</b><small>${bioRec() ? 'On: one look or touch opens the app. The PIN still works.' : 'Off: the PIN is typed each time.'}</small></div>
+      <div class="btnrow end">${bioRec() ? '<button class="btn ghost sm" data-act="bioOff">Turn off</button>' : '<button class="btn sm" data-act="bioSetup">Turn on</button>'}</div></div>` : ''}
     <div class="note">${pinIsSet()
       ? 'A downloaded or copied backup is <b>not</b> encrypted, so it can be restored on a new phone. Keep it somewhere safe. Changing or turning off the PIN asks for the one you use now, and the figures are covered when the app goes to the background.'
       : 'Encrypts everything stored on this device with a PIN only you know. If you forget it the data cannot be recovered, so a backup is downloaded first.'}</div></div>`;
@@ -89,12 +91,15 @@ const SETTINGS_ACTIONS = {
   setPin() { setPin(); },
   changePin() { changePin(); },
   clearPin() { clearPin(); },
+  bioSetup() { bioSetup(); },
+  bioOff() { bioOff(); },
   async forgotPin() {
     const yes = await dialog({ title: 'There is no way back in',
       body: 'The figures on this device are encrypted with your PIN and cannot be recovered without it. You can clear this device and restore a backup instead — everything in the backup comes back.',
       ok: 'Clear and start again', danger: true });
     if (!yes) return;
     try { localStorage.removeItem(KEY); } catch (e) { }
+    bioDrop();
     location.reload();
   },
   import() { $('#importFile').click(); },

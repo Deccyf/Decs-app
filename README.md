@@ -405,6 +405,17 @@ sealed with it. The PIN itself is never stored, so a forgotten one cannot be
 recovered. Backups are deliberately written in the clear, which is the only way
 back in.
 
+**Face ID or a fingerprint** can open it instead (Settings → PIN lock, once a
+PIN is set). The app makes itself a passkey (WebAuthn) and asks it for its PRF
+secret, which the phone hands over only when the face or finger is accepted. A
+key made from that secret (HKDF) encrypts the PIN, which is kept as
+`decs-stuff-v1:bio`; on the lock screen the face gives back the PIN and it goes
+in as if typed, so the figures' own encryption does not change and the PIN
+always works on its own. It is asked for as soon as the lock screen shows.
+Changing or turning off the PIN drops it, and so does a kept PIN that no longer
+opens the figures. It needs a phone whose browser does PRF: iOS 18 or later,
+or a recent Android; elsewhere it is not offered.
+
 It is there for a phone picked up while unlocked, so that phone cannot undo it:
 changing the PIN or turning it off asks for the one in use first. There is still
 nothing stored to compare against — `pinMatches()` seals a byte with the key in
