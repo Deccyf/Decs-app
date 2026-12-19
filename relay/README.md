@@ -121,7 +121,9 @@ account; **Change account or disconnect** under Bank feeds picks another.
   overdraft as part of what's available, the app takes the overdraft back off.
 - **The Amex balance** replaces the card figure. Press **Pay now** and the card
   goes to £0 as before; the app keeps it at £0 until American Express shows the
-  payment (at most five days), rather than putting the old balance back.
+  payment (at most five days), rather than putting the old balance back. The
+  payment stays off your bank balance the same way, until the bank shows it
+  leaving.
 - **Undo** still works on a balance that arrived from the bank, and a figure you
   type yourself is used until the next reading.
 - **A link lasts as long as the bank allows**, usually 90 or 180 days. Home says

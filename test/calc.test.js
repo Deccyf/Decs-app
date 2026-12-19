@@ -1547,6 +1547,18 @@ test('a card figure typed while the card is linked stands until the payment land
   assert.equal(C.feedHeld(null, 900, '2026-12-18'), false);
 });
 
+test('after Pay now, the bank balance waits for the payment to leave', () => {
+  const hold = { amt: 900, was: 1000, on: '2026-12-18' };
+  assert.equal(C.feedPaying(hold, 1000, '2026-12-18'), true, 'the bank still has it in');
+  assert.equal(C.feedPaying(hold, 1400, '2026-12-19'), true, 'pay landed, payment not yet gone');
+  assert.equal(C.feedPaying(hold, 100.5, '2026-12-19'), false, 'gone, to within a pound');
+  assert.equal(C.feedPaying(hold, 60, '2026-12-19'), false, 'gone, with some spending besides');
+  assert.equal(C.feedPaying(hold, 1000, '2026-12-23'), false, `not for more than ${C.FEED_HOLD_DAYS} days`);
+  assert.equal(C.feedPaying({ amt: 900, was: null, on: '2026-12-18' }, 1000, '2026-12-19'), true, 'no reading before it: it waits out the days');
+  assert.equal(C.feedPaying({ amt: 0, was: 1000, on: '2026-12-18' }, 1000, '2026-12-18'), false);
+  assert.equal(C.feedPaying(null, 1000, '2026-12-18'), false);
+});
+
 test('a link says how many days it has left', () => {
   assert.equal(C.feedEnds('2027-06-16T09:00:00.000Z', '2026-12-18'), 180);
   assert.equal(C.feedEnds('2026-12-17T23:00:00+00:00', '2026-12-18'), -1);

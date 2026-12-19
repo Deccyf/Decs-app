@@ -2707,6 +2707,41 @@ test('bank feeds: the card fills in from American Express, and Pay now holds unt
   assert.deepEqual(relay.reads(), ['acc-amex-0001', 'acc-amex-0001', 'acc-amex-0001']);
 });
 
+test('bank feeds: after Pay now the bank balance keeps the payment off until it leaves the account', skip, async t => {
+  let bank = '1000.00';
+  const relay = fakeRelay({ '/balances': c => c.q.account === 'acc-amex-0001' ? bals(['ITBD', '-900.00']) : bals(['XPCD', bank]) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2027-03-08T09:00:00Z' }) }, { overdraft: 0 }),
+    tab: 'money', setup: relay.setup });
+  await settle(page);
+  let m = (await stored(page)).money;
+  assert.equal(m.balance, 1000); assert.equal(m.amex, 900);
+  await page.click('[data-act="amexClear"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balanceAdj, -900);
+  assert.deepEqual(m.payHold, { amt: 900, was: 1000, on: '2026-09-09' });
+  // the bank is read again before the payment has gone: it must not put the £900 back
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balance, 1000); assert.equal(m.balanceAdj, -900, 'still off');
+  assert.ok(m.payHold && m.amexUndo, 'still waiting, and Pay now can still be undone');
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent),
+    /£900\.00 paid to the card stays off until Barclays Personal shows it, at most until 14\sSep/);
+  // and now it has gone, with £20 spent besides
+  bank = '80.00';
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balance, 80); assert.equal(m.balanceAdj, 0); assert.equal(m.payHold, null);
+  assert.equal(m.balanceLog[m.balanceLog.length - 1].adj, -900, 'logged with the reading it left in, so it is not counted as spent');
+});
+
+test('bank feeds: a bank that does not say its overdraft limit has the one set here taken off', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['ITBD', '300.00'], ['ITAV', '740.00']) });   // £500 overdraft in it, £60 pending
+  const link = BANK_LINK(); link.accounts[0].limit = null;
+  const page = await open(t, { data: withFeeds({ bank: link }, { overdraft: 500 }), setup: relay.setup });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 240, 'not 300, which leaves out the £60 still pending');
+});
+
 test('bank feeds: read on opening and on coming back, but not more than every 15 minutes', skip, async t => {
   const relay = fakeRelay({ '/balances': bals(['XPCD', '1180.00']) });
   const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: relay.setup });

@@ -441,6 +441,7 @@ function balanceTyped() {
   logBalance(C.num(m.balanceAdj));
   m.balanceAdj = 0;
   m.amexUndo = null;
+  m.payHold = null;                                    // a reading taken along with what the app moved, payment and all
 }
 /* A typed figure corrected rather than replaced — the sign flipped on an
    overdrawn balance. It is still that day's reading, so the date stays and
@@ -541,6 +542,9 @@ const MONEY_ACTIONS = {
     m.amex = 0;
     feedHoldCard();                                    // linked: the card's own figure waits for the payment to land
     if (hasBal) m.balanceAdj = C.r2(C.num(m.balanceAdj) - amt);
+    // and the bank's waits for it to leave: until then each reading still has it in
+    const bank = feedLinked('bank');
+    m.payHold = hasBal && bank ? { amt, was: typeof bank.figure === 'number' ? bank.figure : null, on: C.today() } : null;
     commit('paying the card');
     toast(hasBal ? `${C.gbp(amt)} off your balance — undo is right there` : 'Card cleared — there is no bank balance to take it off');
   },
@@ -553,7 +557,7 @@ const MONEY_ACTIONS = {
       m.balance = u.balance; m.balanceOn = u.balanceOn;
       if (u.logLen != null) m.balanceLog.length = Math.min(u.logLen, m.balanceLog.length);
     }
-    m.amexUndo = null; m.amexHold = null;
+    m.amexUndo = null; m.amexHold = null; m.payHold = null;
     commit('putting the card back');
     toast('Put back');
   },

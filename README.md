@@ -286,7 +286,15 @@ holds the Worker's address, the link's session id and the account ids
   Nothing is committed when the figure has not changed.
 - **Pay now holds the card at £0** (`money.amexHold`) until a reading shows the
   balance lower than it was when paid, or for five days, since the payment
-  takes a day or two to reach the card.
+  takes a day or two to reach the card. **And it holds the payment off the bank
+  balance** (`money.payHold`, `C.feedPaying()`) until a reading from the bank
+  is that much lower than the last one before it, the card shows the payment,
+  or five days pass: until then each reading still has the money in it, and
+  taking the reading as it stands would put the whole card balance back into
+  Safe to spend.
+- **An overdraft the bank leaves out.** Where the bank's account does not say
+  its overdraft limit, the one set in the app comes off an available figure
+  that has the overdraft in it.
 - **Undo, restoring a backup and Clear everything keep the links**, which are
   about the bank rather than the figures; only Disconnect ends one.
 

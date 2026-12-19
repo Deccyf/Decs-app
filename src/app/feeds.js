@@ -137,7 +137,9 @@ async function feedRefresh(slot, byHand) {
     const r = await relay('/balances?account=' + encodeURIComponent(acc.uid));
     const now = feedLinked(slot);
     if (!now || now.session !== x.session || now.account !== acc.uid) return;      // changed while it was out
-    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit) : C.feedBalance(r.balances, acc.limit);
+    // a bank that does not say its overdraft limit: the one set here, which is the one the app adds back
+    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit)
+      : C.feedBalance(r.balances, acc.limit || C.num(S.money.overdraft));
     if (!pick) throw feedErr('NO_BALANCE', 'it sent no balance this app can use.');
     feedApply(slot, now, pick, byHand);
   } catch (e) {
@@ -161,7 +163,16 @@ function feedApply(slot, x, pick, byHand) {
   let label = null;
   if (slot === 'bank') {
     const has = m.balance !== null && m.balance !== undefined && m.balance !== '';
-    if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod || C.num(m.balanceAdj)) {
+    /* The card paid with Pay now and the money not yet out of the bank: the
+       reading goes in, and the payment stays off on top of it. The card showing
+       the payment means it has left the bank too. */
+    const paying = m.payHold && C.feedPaying(m.payHold, pick.amount, tod) && !(feedLinked('amex') && !m.amexHold);
+    if (paying) {
+      if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod) {
+        m.balance = pick.amount; m.balanceOn = tod; logBalance(0);
+        label = `the balance from ${x.bank}`;
+      }
+    } else if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod || C.num(m.balanceAdj) || m.payHold) {
       m.balance = pick.amount; balanceTyped();
       label = `the balance from ${x.bank}`;
     }
@@ -301,8 +312,8 @@ function feedsCard() {
       <div class="btnrow end"><button class="btn ghost sm" data-act="feedCheck">Check</button><button class="btn ghost sm" data-act="feedRelayEdit">Change</button></div></div>`;
   h += Object.keys(FEED_SLOTS).map(feedRow).join('') + feedManage();
   h += howTo('feeds', `Each is read when you open the app or come back to it, and at most every 15 minutes while it is open, or whenever you tap Refresh. The bank's figure goes in as if you had typed it: dated today and logged, so the spending sums work from it too. Where the bank's available balance has your overdraft in it, the overdraft is taken off, since the app adds that itself.
-    The card's figure goes in the same way. Type a card figure, or tap Pay now, and yours stands until American Express shows the payment (it usually takes a day or two), for up to ${C.FEED_HOLD_DAYS} days.
-    A link lasts as long as the bank allows, usually 180 days, and Home says when one is about to end. The links go into backups along with everything else, so keep a backup file as safe as the figures in it, and disconnect here if one goes astray.`);
+    The card's figure goes in the same way. Type a card figure, or tap Pay now, and yours stands until American Express shows the payment (it usually takes a day or two), for up to ${C.FEED_HOLD_DAYS} days. After Pay now the payment also stays off your bank balance until the bank shows it leaving, for up to the same ${C.FEED_HOLD_DAYS} days.
+    A link lasts as long as the bank allows, usually 90 or 180 days, and Home says when one is about to end. The links go into backups along with everything else, so keep a backup file as safe as the figures in it, and disconnect here if one goes astray.`);
   return h + '</div>';
 }
 /* One block for each link: what it is, how it stands, and the one thing to
@@ -354,9 +365,10 @@ function feedLine(slot) {
   const busy = !!feedRun.busy[slot], err = feedRun.err[slot];
   const text = busy ? `Updating from ${x.bank}…` : x.gone ? `The ${x.bank} link has ended.` : err ? feedErrText(slot, err)
     : x.at ? `From ${x.bank} at ${feedWhen(x.at)}.` : `Linked to ${x.bank}.`;
-  const held = slot === 'amex' && S.money.amexHold;
-  return `<div class="feedline${x.gone || (err && !busy) ? ' bad' : ''}" data-slot="${slot}"><span>${esc(text)}${held
-    ? ` Yours is kept until ${esc(x.bank)} shows the payment, at most until ${esc(C.fmtDM(C.addDays(S.money.amexHold.on, C.FEED_HOLD_DAYS)))}.` : ''}</span>${x.gone
+  const held = slot === 'amex' ? S.money.amexHold : S.money.payHold;
+  return `<div class="feedline${x.gone || (err && !busy) ? ' bad' : ''}" data-slot="${slot}"><span>${esc(text)}${!held ? ''
+    : slot === 'amex' ? ` Yours is kept until ${esc(x.bank)} shows the payment, at most until ${esc(C.fmtDM(C.addDays(held.on, C.FEED_HOLD_DAYS)))}.`
+    : ` The ${C.gbp(held.amt)} paid to the card stays off until ${esc(x.bank)} shows it, at most until ${esc(C.fmtDM(C.addDays(held.on, C.FEED_HOLD_DAYS)))}.`}</span>${x.gone
     ? '<button class="linkbtn" data-act="tab" data-tab="settings">Connect again</button>'
     : `<button class="linkbtn" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`}</div>`;
 }
@@ -401,6 +413,7 @@ const FEED_ACTIONS = {
     if (S.feeds[d.slot] !== x) return;
     S.feeds[d.slot] = null; feedRun.err[d.slot] = null;
     if (d.slot === 'amex') S.money.amexHold = null;
+    if (d.slot === 'bank') S.money.payHold = null;     // typed from here on: the payment stays off until the next balance typed
     quietSave(); render();
     toast(`${x.bank} disconnected`);
     relay('/unlink', { method: 'POST', body: { session: x.session } }).catch(() => { });

@@ -66,6 +66,9 @@ function normalize() {
     if (!isObj(m.amexUndo) || !C.isDate(m.amexUndo.at)) m.amexUndo = null;
     // a card figure typed while the card is linked: what the card showed then, and the day
     if (!isObj(m.amexHold) || !C.isDate(m.amexHold.on) || !(typeof m.amexHold.was === 'number' && isFinite(m.amexHold.was))) m.amexHold = null;
+    // Pay now with the bank linked: the amount, the bank's last reading before it, and the day
+    if (!isObj(m.payHold) || !C.isDate(m.payHold.on) || !(typeof m.payHold.amt === 'number' && m.payHold.amt > 0)
+      || !(m.payHold.was === null || (typeof m.payHold.was === 'number' && isFinite(m.payHold.was)))) m.payHold = null;
     m.balanceAdj = C.r2(C.num(m.balanceAdj));
     if (!Array.isArray(m.balanceLog)) m.balanceLog = [];
     m.balanceLog = m.balanceLog.filter(x => isObj(x) && C.isDate(x.on)).slice(-LOG_MAX);

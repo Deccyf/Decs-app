@@ -23,9 +23,10 @@
      added as room to spend, so a bank's available figure with the overdraft
      already in it would count it twice. That figure gives itself away by being
      more than the booked one — pending items only ever take an available
-     balance down. Then, if the account says what its limit is, the limit comes
-     off it, which keeps the pending payments counted; if not, the booked
-     figure is used. */
+     balance down. Then the limit comes off it, which keeps the pending
+     payments counted: the account's own limit, or else the overdraft set in
+     the app, which the caller passes in its place. If neither fits, the
+     booked figure is used. */
   function feedBalance(balances, limit) {
     const rows = feedFigures(balances);
     if (!rows.length) return null;
@@ -66,6 +67,17 @@
     if (!hold || !isDate(hold.on) || hold.was === null || hold.was === undefined || !isFinite(+hold.was)) return false;
     if (daysBetween(hold.on, tod || today()) >= FEED_HOLD_DAYS) return false;
     return !(r2(num(figure)) < r2(+hold.was));
+  }
+  /* The bank's side of Pay now. Until the payment leaves the account, each
+     reading from the bank still has the money in it, so the card's amount stays
+     off on top of the reading. It has gone once a reading is that much below
+     the last one before Pay now (to within £1); and after FEED_HOLD_DAYS it is
+     let go either way, the same as the card's side. True while still waiting. */
+  function feedPaying(hold, figure, tod) {
+    if (!hold || !isDate(hold.on) || !(num(hold.amt) > 0)) return false;
+    if (daysBetween(hold.on, tod || today()) >= FEED_HOLD_DAYS) return false;
+    if (hold.was === null || hold.was === undefined || !isFinite(+hold.was)) return true;
+    return r2(num(figure)) > r2(+hold.was - num(hold.amt)) + 1;
   }
   /* Days until a link ends: negative once it has. Null when the bank did not say. */
   function feedEnds(until, tod) {
