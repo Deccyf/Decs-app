@@ -18,6 +18,7 @@ src/
     pay.js           pay, tax and NI the way HMRC works them, rises and backpay, EU holiday pay
     money.js         bills and their dates, the cash flow to pay day, debts, savings, spending, prices
     lists.js         collections and the games log
+    feeds.js         which of a bank's balance figures to use, and the card held at £0 after Pay now
   app/
     state.js         the seed, what is stored and how, commit() and undo, the pay schedule worked once
     normalize.js     puts right whatever a backup is missing or has wrong
@@ -27,10 +28,12 @@ src/
     chart.js         the History chart
     screens/         one file per screen: what it draws, and what its buttons do
       home.js  pay.js  money.js  more.js  lists.js  wifi.js  games.js  settings.js
+    feeds.js         bank feeds: linking the bank and the Amex card, and reading their balances
     events.js        every tap and edit comes in here: buttons by data-act, boxes by data-set
     boot.js          start-up
 build.js             puts the above together into index.html — no transforms, no dependencies
 sw.js                the offline cache
+relay/               the Cloudflare Worker the bank feeds go through, and how to set it up (relay/README.md)
 variants/            other apps built from this code: one .json each, a seed and a cache name
 test/                node:test; the browser tests need playwright (a dev dependency)
 ```
@@ -267,6 +270,81 @@ remainder spending. Stretches touching a pay day are shown but kept out of the
 average, because the pay in them is this app's estimate rather than a payslip.
 A reading that is not a real day, or is dated after today, is left out.
 
+## Bank feeds
+
+**Put away for now.** The relay is written for Enable Banking, whose banks are
+EU and Nordic only: no UK bank, so neither the current account nor the
+American Express card can be linked through it. Settings leaves the Bank feeds
+card out until a relay is set (`feedsShown()` in `feeds.js`); open the app with
+`?feeds` on its address to set one up. Everything below still works once a
+relay that reaches the banks is in place: swapping the relay's calls to a
+provider that covers UK banks is the missing piece.
+
+The current account balance and the American Express balance can come from the
+banks themselves, by open banking, instead of being typed. Settings → Bank feeds
+links each one; from then on the app reads both whenever it is opened or brought
+back to the front, at most every 15 minutes (`FEED_EVERY_MS`), and nothing runs
+in the background, since banks limit reads made while you are away.
+
+The balances come from [Enable Banking](https://enablebanking.com), through a
+small Cloudflare Worker of your own in `relay/`: Enable Banking will not answer a
+web page, and its requests are signed with a private key that cannot live on a
+phone. `relay/README.md` is the setup, once, step by step. The app only ever
+holds the Worker's address, the link's session id and the account ids
+(`S.feeds`); never a password or a key.
+
+- **Linking.** The app makes a random ticket, asks the Worker for the bank's
+  approval address, and opens it. The bank sends you back to the Worker, which
+  keeps the result for half an hour under the ticket; the app collects it with
+  the ticket, polling while you are away. It is done that way because on an
+  iPhone the bank opens in Safari, whose storage is not the home-screen app's.
+- **The figure.** A bank gives several balances. `C.feedBalance()` takes the
+  available one, unless it is bigger than the booked one by about the overdraft
+  limit, in which case it takes the overdraft back off; for the card,
+  `C.feedOwed()` takes what is owed as a positive number.
+- **A reading is a commit**, so it can be undone, and it goes through
+  `balanceTyped()` like a typed balance: the cash flow starts again from it.
+  Nothing is committed when the figure has not changed.
+- **Pay now holds the card at £0** (`money.amexHold`) until a reading shows the
+  balance lower than it was when paid, or for five days, since the payment
+  takes a day or two to reach the card. **And it holds the payment off the bank
+  balance** (`money.payHold`, `C.feedPaying()`) until a reading from the bank
+  is that much lower than the last one before it, the card shows the payment,
+  or five days pass: until then each reading still has the money in it, and
+  taking the reading as it stands would put the whole card balance back into
+  Safe to spend.
+- **Bills tick themselves off.** With the balance, at most once an hour
+  (`FEED_TXN_MS`), the app reads the payments out of the account for the last
+  five weeks (`/transactions` on the Worker: only date, amount and payee come
+  back). `C.feedMatchBills()` ties them to the bills: a payment to the name on
+  the bill (or the payee it went to last time, `feeds.bank.payees`) for about
+  the amount, or one for exactly the amount, if that is to the penny or £100 or
+  more. A bill still to come that has gone is ticked off as if by hand
+  (`bill.gone[month]`, dated the day it left), with an Undo; which payment was
+  which bill is kept in `feeds.bank.ticked`. One unticked, or undone, goes into
+  `feeds.bank.refused` and is left alone from then on. Pending payments count
+  only when the balance used has them in it.
+- **Where it went.** The rest of the payments, from the bank and the card, are
+  added up by payee since pay day (`C.feedPlaces()`), with bills and paying off
+  the card left out, on Money → Now. The last 300 are kept with the link
+  (`feeds.<slot>.seen`).
+- **The morning summary.** Settings → Bank feeds → Morning summary subscribes
+  the phone to Web Push through the relay (`/push/subscribe`; the relay makes
+  and keeps its own VAPID key). Whenever the figures change, `feedPlan()` sends
+  the relay what is safe to spend, the balance it was worked from, pay day and
+  the bills to come (`/push/plan`, debounced, only when it differs). The
+  relay's cron runs at 7 and 8 UTC and sends at whichever is 8am in London:
+  it reads the bank once in the background, the same kind of balance less the
+  same overdraft (`type`, `off`), and moves the figure on by how far the
+  balance has moved plus the bills that were due since, which were already off
+  it. With no bank to read, or a Pay now still waiting, it says the figure as
+  it was. `sw.js` shows it and opens the app when tapped.
+- **An overdraft the bank leaves out.** Where the bank's account does not say
+  its overdraft limit, the one set in the app comes off an available figure
+  that has the overdraft in it.
+- **Undo, restoring a backup and Clear everything keep the links**, which are
+  about the bank rather than the figures; only Disconnect ends one.
+
 ## The Wi-Fi check
 
 A tap-to-test speed check for walking round the house with the phone, to see
@@ -306,6 +384,7 @@ another:
 - **Pay.** The payslip figure, from a few days before pay day until a few days
   after, then it lets go — once there is a salary to have a payslip for.
 - **The data itself.** No backup yet, or the last one over a month old.
+- **Bank feeds.** A link that has ended, or ends within the week.
 
 Each clears by dealing with it, or by saying once that nothing has changed — a
 bill price confirmed, a rate typed in. None of them can be swiped away on its
@@ -330,6 +409,22 @@ the longer explanations are folded: `detailsBlock()` for a section, `howTo()`
 for a small "How this works" under a card. Folds stay as left while the app is
 open.
 
+**It looks like a bank's app.** Home opens on one card in colour, Safe to
+spend, with the accounts it is worked from listed under it (the current account
+and the Amex card, each saying whether it was read from the bank or typed, and
+when), then the other headline figures as a list of rows with icons. Each
+figure is one tap from the screen it comes from (`tile(…, go)`): Safe to spend
+opens the cash flow, Next pay day opens Pay, and so on. With a link to the bank,
+pulling down from the top of Home or Money reads every link again
+(`feedPull()`), and Money shows the linked balance and card as figures with an
+Edit link rather than boxes to type in (`feedFigure()`). Games, house jobs and
+collections are at a glance at the top of More, not on Home. Amounts
+show the pence a size down (`pence()`), labels are in sentence case rather than
+capitals, buttons are pills, the section switchers are a grey track with the
+chosen one lifted out, and a plain yes-or-no question comes up from the bottom
+of a phone's screen; one with a box to type in stays in the middle, where the
+keyboard cannot cover it.
+
 **Undo is general.** `commit()` snapshots the state before each change, and the
 arrow in the header (or Ctrl+Z, Ctrl+Shift+Z to redo) puts the previous snapshot
 back whole — a removed bill, a mistyped figure, a reset, a backup restored over
@@ -341,6 +436,17 @@ stretches the PIN into a non-extractable AES-GCM-256 key and the stored blob is
 sealed with it. The PIN itself is never stored, so a forgotten one cannot be
 recovered. Backups are deliberately written in the clear, which is the only way
 back in.
+
+**Face ID or a fingerprint** can open it instead (Settings → PIN lock, once a
+PIN is set). The app makes itself a passkey (WebAuthn) and asks it for its PRF
+secret, which the phone hands over only when the face or finger is accepted. A
+key made from that secret (HKDF) encrypts the PIN, which is kept as
+`decs-stuff-v1:bio`; on the lock screen the face gives back the PIN and it goes
+in as if typed, so the figures' own encryption does not change and the PIN
+always works on its own. It is asked for as soon as the lock screen shows.
+Changing or turning off the PIN drops it, and so does a kept PIN that no longer
+opens the figures. It needs a phone whose browser does PRF: iOS 18 or later,
+or a recent Android; elsewhere it is not offered.
 
 It is there for a phone picked up while unlocked, so that phone cannot undo it:
 changing the PIN or turning it off asks for the one in use first. There is still

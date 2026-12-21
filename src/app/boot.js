@@ -34,6 +34,8 @@
   if (PAY_ONLY) { tab = 'pay'; $('#tabs').closest('nav').style.display = 'none'; document.body.classList.add('notabs'); }
   lastDay = C.today();
   render(false);
+  feedWake(true);                                      // the bank and the card, if they are linked
   askPersist().then(v => { if (v !== null && tab === 'settings') render(); });
+  bioAvailable().then(v => { if (v && tab === 'settings') render(); });   // whether Face ID can be offered
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();

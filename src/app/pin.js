@@ -52,7 +52,14 @@ function unlockScreen(blob) {
     wrap.hidden = false;
     $('#lockTitle').textContent = document.title;
     let attempts = 0, busy = false;
-    setTimeout(() => input.focus(), 50);
+    // Face ID or the fingerprint, when it has been turned on: one tap, and the PIN goes in by itself
+    const bio = $('#bioGo'), useBio = !!bioRec() && bioOK();
+    bio.hidden = !useBio;
+    // with it on, it is the main button and is asked for straight away, the way a bank's app does;
+    // a phone that will only ask after a tap is left with the button
+    bio.className = useBio ? 'btn' : 'btn ghost'; go.className = useBio ? 'btn ghost' : 'btn';
+    if (useBio) { bio.textContent = `Unlock with ${bioName()}`; bio.onclick = bioUnlock; if (!document.hidden) setTimeout(bioUnlock, 120); }
+    else setTimeout(() => input.focus(), 50);
     form.onsubmit = async e => {
       e.preventDefault();
       if (busy) return;
@@ -72,9 +79,15 @@ function unlockScreen(blob) {
         }
         S = data;
         wrap.hidden = true; document.body.classList.remove('locked');
-        form.onsubmit = null;
+        form.onsubmit = null; bio.onclick = null; bioTried = false;
+        input.value = '';                    // not left in the page once it has done its job
         resolve();
       } catch (e2) {
+        if (bioTried) {                      // the PIN kept for Face ID is an old one: forget it, and ask for the PIN
+          bioTried = false; bioDrop(); bio.hidden = true; input.value = '';
+          err.textContent = `${bioName()[0].toUpperCase() + bioName().slice(1)} needs turning on again in Settings. Type your PIN.`;
+          input.focus(); return;
+        }
         attempts++;
         err.textContent = attempts > 2 ? `That PIN didn\u2019t work (${attempts} tries)` : 'That PIN didn\u2019t work';
         input.value = ''; input.focus();
@@ -135,6 +148,7 @@ async function changePin() {
   if (two === null) return;
   if (one !== two) { toast("Those didn't match — nothing changed"); return; }
   await rekey(one);
+  if (bioRec()) { bioDrop(); render(); toast(`PIN changed. Turn ${bioName()} back on in Settings to use it again.`); return; }
   toast('PIN changed');
 }
 /* Derived first and swapped in together: a save landing while the key was
@@ -152,9 +166,113 @@ async function clearPin() {
   if (now === null) return;
   if (!(await pinMatches(now))) { toast("That isn't your PIN — the lock stays on"); return; }
   cryptoKey = null; cryptoSalt = null;
+  bioDrop();
   plainOK = true;                                    // this one save is allowed to go back to plain
   await save();
   plainOK = false;
   render();
   toast('PIN lock off');
 }
+
+/* ---------------- Face ID and fingerprint ----------------
+   The phone's own Face ID or fingerprint, through a passkey the app makes for
+   itself (WebAuthn). A passkey with the PRF extension hands back the same
+   secret each time the face or finger is accepted, and at no other time. The
+   PIN is kept on this phone encrypted with a key made from that secret
+   (`decs-stuff-v1:bio`), so the face opens the PIN and the PIN opens the
+   figures exactly as before: nothing about the figures' own encryption
+   changes, and the PIN still works on its own. A phone that cannot give the
+   secret (an iPhone before iOS 18, say) is told so, and nothing is kept. */
+const BIO_KEY = KEY + ':bio';
+const BIO_INFO = new TextEncoder().encode('decs-tracker unlock v1');
+const bioName = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'Face ID'
+  : /Android/.test(navigator.userAgent) ? 'your fingerprint' : 'this device\u2019s lock';
+const bioRec = () => {
+  try { const o = JSON.parse(localStorage.getItem(BIO_KEY) || 'null'); return o && o.id && o.salt && o.iv && o.ct ? o : null; } catch (e) { return null; }
+};
+const bioDrop = () => { try { localStorage.removeItem(BIO_KEY); } catch (e) { } };
+const bioOK = () => CRYPTO_OK && !!window.PublicKeyCredential && !!navigator.credentials && window.isSecureContext;
+/* Whether to offer it at all: a phone with Face ID or a fingerprint reader,
+   and, where the browser says, one that can do PRF. Worked out once. */
+let bioAvail = null;
+async function bioAvailable() {
+  if (bioAvail !== null) return bioAvail;
+  bioAvail = false;
+  if (!bioOK()) return false;
+  try {
+    if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return false;
+    if (PublicKeyCredential.getClientCapabilities) {
+      const caps = await PublicKeyCredential.getClientCapabilities();
+      if (caps && caps['extension:prf'] === false) return false;
+    }
+    bioAvail = true;
+  } catch (e) { }
+  return bioAvail;
+}
+function bioErr(msg) { const e = new Error(msg); e.name = 'BioError'; return e; }
+async function bioKey(secret) {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: BIO_INFO },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/* One look or touch: the passkey's secret for this salt. */
+async function bioSecret(id, salt) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+    allowCredentials: [{ type: 'public-key', id }], userVerification: 'required', timeout: 60000,
+    extensions: { prf: { eval: { first: salt } } } } });
+  const ext = a && a.getClientExtensionResults ? a.getClientExtensionResults() : {};
+  const first = ext.prf && ext.prf.results && ext.prf.results.first;
+  if (!first) throw bioErr('This phone did not give the app what it needs to unlock this way.');
+  return first;
+}
+async function bioSetup() {
+  if (!pinIsSet() || !bioOK()) return;
+  const pin = await askPin('Your PIN', `Type your PIN once more. From then on ${bioName()} opens the app instead.`, 'Next');
+  if (pin === null) return;
+  if (!(await pinMatches(pin))) { toast("That isn't your PIN — nothing changed"); return; }
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: document.title }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'decs-tracker', displayName: document.title },
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      timeout: 60000, extensions: { prf: { eval: { first: salt } } } } });
+    const ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+    if (!ext.prf || ext.prf.enabled === false) throw bioErr('This phone cannot unlock the app this way yet. The PIN still works.');
+    // some phones give the secret as the passkey is made; the rest need one look more
+    const secret = (ext.prf.results && ext.prf.results.first) || await bioSecret(cred.rawId, salt);
+    const key = await bioKey(secret), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(pin));
+    localStorage.setItem(BIO_KEY, JSON.stringify({ id: b64(cred.rawId), salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+    render();
+    toast(`${bioName()[0].toUpperCase() + bioName().slice(1)} unlocks the app now`);
+  } catch (e) {
+    toast(e.name === 'NotAllowedError' || e.name === 'AbortError' ? 'Cancelled — nothing changed' : e.name === 'BioError' ? e.message : 'That did not work — nothing changed');
+  }
+}
+async function bioOff() {
+  bioDrop(); render();
+  toast(`${bioName()[0].toUpperCase() + bioName().slice(1)} is off. The PIN opens the app.`);
+}
+/* The lock screen's button: the face or finger gives the PIN back, and it
+   goes in as if typed. A PIN that no longer opens the figures means the
+   record is out of date, so it is dropped and the PIN is asked for. */
+let bioBusy = false;
+async function bioUnlock() {
+  const rec = bioRec(), input = $('#pinIn'), err = $('#lockErr'), btn = $('#bioGo');
+  if (!rec || !bioOK() || bioBusy || $('#lock').hidden) return;
+  bioBusy = true; btn.disabled = true; err.textContent = '';
+  try {
+    const secret = await bioSecret(unb64(rec.id), unb64(rec.salt));
+    const key = await bioKey(secret);
+    const pin = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, key, unb64(rec.ct)));
+    input.value = pin;
+    bioTried = true;
+    $('#lockForm').requestSubmit();
+  } catch (e) {
+    err.textContent = e.name === 'NotAllowedError' || e.name === 'AbortError' ? '' : `${bioName()[0].toUpperCase() + bioName().slice(1)} didn\u2019t work. Type your PIN.`;
+    input.focus();
+  } finally { btn.disabled = false; bioBusy = false; }
+}
+let bioTried = false;

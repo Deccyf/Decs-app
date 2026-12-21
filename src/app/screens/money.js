@@ -23,7 +23,7 @@ function moneyView() {
 /* Now: what is free to spend before pay day, what the balance readings say has
    been spent, and what each pay period has left once its bills are out. */
 function moneyNow(m, fl, p, opt) {
-  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl)
+  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl) + feedWentCard(p)
     + `<div class="card">${detailsBlock('periods', 'The next pay periods, after bills', periodsHtml(p, opt))}
       ${detailsBlock('nowset', 'Buffer, overdraft and bill days', nowSettings())}</div>`;
 }
@@ -34,7 +34,7 @@ function moneyNow(m, fl, p, opt) {
 function flowCard(m, fl) {
   let h = `<div class="card"><h2>Free to spend<span class="hint">${fl.days} day${fl.days === 1 ? '' : 's'} to pay day</span></h2>`;
   if (fl.hasBal) {
-    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${C.gbp(fl.safe)}</div>
+    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${pence(C.gbp(fl.safe))}</div>
           <div class="muted small">until ${esc(C.fmtDow(fl.to))}${fl.overdraft ? ', using your ' + C.gbp(fl.overdraft, 0) + ' overdraft' : ''}${fl.buffer ? ', with ' + C.gbp(fl.buffer, 0) + ' kept back' : ''}</div></div>
         ${fl.perDay != null && fl.safe > 0 ? `<div class="per"><b>${C.gbp(fl.perDay)}</b>a day</div>` : ''}</div>
         <div class="sparkwrap">${sparkline(fl.series, fl.overdraft)}</div>`;
@@ -42,7 +42,9 @@ function flowCard(m, fl) {
     else if (fl.intoOverdraft) h += `<div class="banner"><b>Into your overdraft.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))} — ${C.gbp(fl.headroom)} of your ${C.gbp(fl.overdraft, 0)} limit still spare.</div>`;
     else if (fl.low && fl.buffer && fl.low.bal < fl.buffer) h += `<div class="banner"><b>It gets tight.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))}, under your ${C.gbp(fl.buffer, 0)} buffer.</div>`;
   } else h += `<div class="banner info">Type today's bank balance and this works out what is free to spend before ${esc(C.fmtD(fl.to))}, with each bill taken on the day it leaves.</div>`;
-  h += `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>
+  h += feedFigure('bank', fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', pence(C.gbp(S.money.balance)),
+      `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>`) + `
+      ${feedLine('bank')}
       ${fl.paydayPassed ? `<div class="banner mt12"><b>Pay day has been since you typed this.</b> The figures above are worked forward from ${esc(C.fmtD(fl.typedOn))} — check your bank and retype it.${fl.amex ? ` Paid the card? Press <b>Pay now</b> under American Express.` : ''}</div>`
       : fl.staleDays >= 14 ? `<div class="banner mt12"><b>That balance is ${fl.staleDays} days old.</b> Only bills have come off it since — anything you've actually spent hasn't. Check your bank and retype it.</div>` : ''}
       ${m.undated ? `<div class="banner mt12"><b>${m.undated === 1 ? 'One bill has' : m.undated + ' bills have'} no payment date.</b> ${m.undated === 1 ? "It's" : "They're"} missing from these figures — add the day of the month ${m.undated === 1 ? 'it leaves' : 'each one leaves'} in <b>Bills</b>.</div>` : ''}
@@ -63,7 +65,7 @@ function flowCard(m, fl) {
       `<div class="ledger">${fl.carried.map(e => ledgerRow(e, null, true)).join('')}${fl.carriedPays.map(r => `<div class="lrow gone"><div class="ld"><span>${esc(C.DOW[C.dow(r.payday)])}</span>${+r.payday.slice(8)}</div>
           <div class="ln"><b>Pay day</b><small>${esc(C.fmtM(C.mkey(r.payday)))}</small></div><div class="lv pos">+${C.gbp(r.net)}</div></div>`).join('')}</div>
          <div class="note">Only bills and pay are counted here. Day-to-day spending isn't — so retype your balance whenever you check the bank, and the running total starts again from that figure.</div>`) : ''}
-      <div class="note">Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass. Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
+      <div class="note">${feedLinked('bank') ? `${esc(feedLinked('bank').bank)} is read each time you open the app, and the running total starts again from each reading.` : 'Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass.'} Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
       : `<div class="results"><div class="r"><span>${fl.events.length ? `${fl.events.length} bill${fl.events.length === 1 ? '' : 's'} still to leave` : 'No bills left before pay day'}</span><span class="num${fl.events.length ? ' neg' : ' muted'}">${fl.events.length ? '-' + C.gbp(fl.outgoings) : '—'}</span></div>
         ${fl.net != null ? `<div class="r"><span>Pay in ${esc(C.fmtDM(fl.to))}</span><span class="num pos">+${C.gbp(fl.net)}</span></div>` : ''}
         ${fl.onPayOut ? `<div class="r"><span>Bills on pay day, out of the pay</span><span class="num neg">-${C.gbp(fl.onPayOut)}</span></div>` : ''}</div>`)}</div>`;
@@ -89,13 +91,14 @@ function stillToLeave(fl) {
               ${fl.amexOnPay ? `<div class="lrow">${day}<div class="ln"><b>AMEX cleared</b><small>card balance</small></div>
                 <div class="lv">-${C.gbp(fl.amexOnPay)}${small(run(-fl.amexOnPay))}</div></div>` : ''}` : ''); })()
     }</div>
-    <div class="note">Tick any that have already left your bank.</div></div>`;
+    <div class="note">${feedLinked('bank') ? `Each one ticks itself off when ${esc(feedBank('bank'))} shows it has gone. Tick one yourself if it left another way, or untick one the app got wrong.` : 'Tick any that have already left your bank.'}</div></div>`;
 }
 
 /* The credit card: what is owed on it, and Pay now for when it has been paid. */
 function amexCard(fl) {
   return `<div class="card"><h2>American Express${fl.amex ? `<span class="hint">${C.gbp(fl.amex)} owed</span>` : ''}</h2>
-    <div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>
+    ${feedFigure('amex', 'Card balance owed', pence(C.gbp(C.num(S.money.amex))), `<div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>`)}
+    ${feedLine('amex')}
     ${fl.amex || S.money.amexUndo ? `<div class="btnrow">
         ${fl.amex ? `<button class="btn teal" data-act="amexClear">Pay now</button>` : ''}
         ${S.money.amexUndo ? `<button class="btn ghost" data-act="amexUndo">Undo, put ${C.gbp(Math.abs(C.num(S.money.amexUndo.amex)))} back</button>` : ''}
@@ -185,7 +188,7 @@ function moneySaving(m) {
   /* --- 4c. the savings pot, and the list it has to stretch across --- */
   const sv = C.savingsCalc(S.money.savings, m.debts, null, S.money.netLongTerm);
   h += `<div class="card"><h2>Savings pot${sv.monthly ? `<span class="hint">${C.gbp(sv.monthly)} a month going in</span>` : ''}</h2>
-      <div class="flowhero"><div><div class="amt">${C.gbp(sv.balance)}</div>
+      <div class="flowhero"><div><div class="amt">${pence(C.gbp(sv.balance))}</div>
         <div class="muted small">put away${sv.goals.length ? ` · the list comes to ${C.gbp(sv.wanted, 0)}` : ''}</div></div></div>
       <div class="btnrow"><button class="btn teal" data-act="savMove" data-d="1">Add</button><button class="btn ghost" data-act="savMove" data-d="-1">Take out</button></div>
       <div class="grid2 mt10">${field('Going in each month', inp('money.savings.monthly', S.money.savings.monthly, 'number', 'placeholder="0"'))}</div>
@@ -315,7 +318,8 @@ function flowOptions() {
    has no tick at all. */
 function ledgerRow(e, runningBal, gone, tick) {
   const on = tick === true ? e.due : e.date;
-  const tags = tick === true ? '<span class="moved today">gone already</span>'
+  const seen = tick === true && feedLinked('bank') && (feedLinked('bank').ticked || {})[e.id + '|' + e.mk];
+  const tags = tick === true ? `<span class="moved today">${seen ? `left ${esc(feedBank('bank'))} ${esc(C.fmtDM(e.date))}` : 'gone already'}</span>`
     : (e.date === C.today() ? '<span class="moved today">today</span>' : '') + (e.moved ? `<span class="moved">${esc(e.why)} → moved</span>` : '')
       + (e.early ? '<span class="moved">left early</span>' : '');
   return `<div class="lrow${gone ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(on)])}</span>${+on.slice(8)}</div>
@@ -395,13 +399,13 @@ function nextMonthKey() {
 function spendCard(sp, fl) {
   if (!sp.readings) return '';
   if (!sp.last) return `<div class="card"><h2>Day-to-day spending</h2>
-    <div class="muted">Next time you check your bank, retype the balance. Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
+    <div class="muted">${feedLinked('bank') ? 'Your bank is read each day you open the app.' : 'Next time you check your bank, retype the balance.'} Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
   const w = sp.last, avg = sp.perDay;
   const likely = avg != null && avg > 0 && fl.hasBal && fl.days > 0 ? C.r2(avg * fl.days) : null;
   const gap = likely === null ? null : C.r2(fl.safe - likely);
   return `<div class="card"><h2>Day-to-day spending${avg != null && avg > 0 ? `<span class="hint">${C.gbp(avg)} a day</span>` : ''}</h2>
     <div class="muted small mb4">Worked out from your balance readings — what the bills and pay can't account for is what you spent.</div>
-    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${C.gbp(Math.abs(w.spent))}</div>
+    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${pence(C.gbp(Math.abs(w.spent)))}</div>
       <div class="muted small">${w.spent < 0 ? 'more came in than expected' : 'spent'} between ${esc(C.fmtDM(w.from))} and ${esc(C.fmtDM(w.to))}</div></div>
       <div class="per"><b>${C.gbp(Math.abs(w.perDay))}</b>a day</div></div>
     ${likely !== null ? `<div class="results">
@@ -409,7 +413,7 @@ function spendCard(sp, fl) {
       <div class="r"><span>${fl.days} more day${fl.days === 1 ? '' : 's'} at ${C.gbp(avg)} a day</span><span class="num neg">-${C.gbp(likely)}</span></div>
       <div class="r total"><span>${gap < 0 ? 'Short before pay day' : 'Spare at that rate'}</span><span class="num ${gap < 0 ? 'neg' : 'pos'}">${C.gbp(Math.abs(gap))}</span></div></div>` : ''}
     ${sp.list.length > 1 ? detailsBlock('spendlist', 'Between your last checks', `<div>${sp.list.slice().reverse().map(x => `<div class="row${x.hasPay ? ' aside' : ''}"><div class="l"><b>${C.gbp(x.spent)}</b><small>${esc(C.fmtDM(x.from))} – ${esc(C.fmtDM(x.to))} · ${x.days} day${x.days === 1 ? '' : 's'}${x.hasPay ? ' · pay day' : ''}</small></div><div class="num tr">${C.gbp(x.perDay)}<div class="muted small">a day</div></div></div>`).join('')}</div>`) : ''}
-    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — retype the balance to bring it up to date.` : 'Read today.'}`)}</div>`;
+    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — ${feedLinked('bank') ? 'open the app on signal to read it again' : 'retype the balance to bring it up to date'}.` : 'Read today.'}`)}</div>`;
 }
 const monthPicker = (i, skip) => `<div class="months" role="group" aria-label="Months this bill is paid">${
   C.MON.map((name, k) => { const mo = k + 1, off = (skip || []).includes(mo);
@@ -439,6 +443,7 @@ function balanceTyped() {
   logBalance(C.num(m.balanceAdj));
   m.balanceAdj = 0;
   m.amexUndo = null;
+  m.payHold = null;                                    // a reading taken along with what the app moved, payment and all
 }
 /* A typed figure corrected rather than replaced — the sign flipped on an
    overdrawn balance. It is still that day's reading, so the date stays and
@@ -537,7 +542,11 @@ const MONEY_ACTIONS = {
     const hasBal = m.balance !== null && m.balance !== undefined && m.balance !== '';
     m.amexUndo = { amex: m.amex, adj: C.num(m.balanceAdj), at: C.today() };     // exactly what it takes to put back
     m.amex = 0;
+    feedHoldCard();                                    // linked: the card's own figure waits for the payment to land
     if (hasBal) m.balanceAdj = C.r2(C.num(m.balanceAdj) - amt);
+    // and the bank's waits for it to leave: until then each reading still has it in
+    const bank = feedLinked('bank');
+    m.payHold = hasBal && bank ? { amt, was: typeof bank.figure === 'number' ? bank.figure : null, on: C.today() } : null;
     commit('paying the card');
     toast(hasBal ? `${C.gbp(amt)} off your balance — undo is right there` : 'Card cleared — there is no bank balance to take it off');
   },
@@ -550,7 +559,7 @@ const MONEY_ACTIONS = {
       m.balance = u.balance; m.balanceOn = u.balanceOn;
       if (u.logLen != null) m.balanceLog.length = Math.min(u.logLen, m.balanceLog.length);
     }
-    m.amexUndo = null;
+    m.amexUndo = null; m.amexHold = null; m.payHold = null;
     commit('putting the card back');
     toast('Put back');
   },

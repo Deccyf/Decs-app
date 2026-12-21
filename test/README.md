@@ -30,6 +30,17 @@ there is no way to a screen the variant does not have, and — with the main app
 served beside it on one address, as the two are published — each keeps to its
 own storage key and its own offline cache.
 
+`test/relay.test.js` runs the bank relay (`relay/worker.js`) in Node, with a
+stand-in for Enable Banking that checks each request's signature against a real
+RSA key made for the run, and an in-memory stand-in for its KV store. The
+morning summary's pushes go to a stand-in push service, and the test opens each
+one the way a phone would (RFC 8291, with Node's own crypto) and checks its
+VAPID signature. The browser tests of the bank feeds answer the relay's address
+themselves (`fakeRelay()`), so nothing leaves the machine; Web Push on the
+phone's side is stood in for (`pushPhone()`), and Face ID is Chromium's virtual
+authenticator with the PRF extension (`faceId()`), served from `localhost`
+because a passkey will not work on a bare IP address.
+
 The suites pin "today" to a fixed date, so the figures are the same on every
 run — a lot of them assert exact pounds and pence. The browser tests do it by
 replacing `window.Date` before the page loads, and each one asserts that the

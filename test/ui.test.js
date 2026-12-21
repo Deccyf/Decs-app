@@ -55,17 +55,20 @@ const freeze = iso => `(() => { const R = Date, F = new R('${iso}T09:00:00Z').ge
 /* Lists, Games and Wi-Fi are sections of the More tab: going to one is More, then its section. */
 const MORE = ['lists', 'games', 'wifi'];
 async function goTab(page, tab) {
-  if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`[data-act="moreTab"][data-v="${tab}"]`); }
+  if (MORE.includes(tab)) { await page.click('.tabs button[data-tab="more"]'); await page.click(`.subnav [data-act="moreTab"][data-v="${tab}"]`); }
   else await page.click(`.tabs button[data-tab="${tab}"]`);
 }
-async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
+async function open(t, { on = '2026-09-09', data = SAMPLE, tab = null, sec = null, allow = null, setup = null, touch = false, local = false, feeds = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, hasTouch: touch });
   await ctx.addInitScript(freeze(on));
   const page = await ctx.newPage();
+  if (setup) await setup(page);                       // anything the page needs before it starts, such as a pretend relay
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(origin + '/index.html');
+  // a passkey wants a real host name: 127.0.0.1 will not do, localhost will
+  // ?feeds shows the Bank feeds card before a relay is set: it is put away otherwise
+  await page.goto((local ? origin.replace('127.0.0.1', 'localhost') : origin) + '/index.html' + (feeds ? '?feeds' : ''));
   if (data) await page.evaluate(d => localStorage.setItem('decs-stuff-v1', JSON.stringify(d)), data);
   await page.reload();
   await page.waitForSelector('#view .card, #view .banner', { timeout: 5000 });
@@ -328,6 +331,68 @@ test('turning the PIN off puts the data back in the clear', skip, async t => {
   await page.reload();
   await page.waitForSelector('#view .card', { timeout: 5000 });
   assert.equal(await page.evaluate(() => document.getElementById('lock').hidden), true, 'no lock screen');
+});
+
+/* A pretend Face ID: Chromium's virtual authenticator, with the PRF
+   extension, user verification always passing, set up before the app starts. */
+const faceId = async page => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable', { enableUI: false });
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+    transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+  page.faceId = { cdp, authenticatorId };
+};
+test('Face ID: turned on with the PIN, one tap opens the app, and changing the PIN turns it off', skip, async t => {
+  const PIN = '4829137';
+  const page = await open(t, { local: true, setup: faceId });
+  page.on('download', d => d.cancel().catch(() => {}));
+  await turnPinOn(page, PIN);
+  assert.match(await page.$eval('#view', e => e.textContent), /Unlock with this device’s lockOff: the PIN is typed each time/);
+  await page.click('[data-act="bioSetup"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]');
+  await page.waitForFunction(() => !!localStorage.getItem('decs-stuff-v1:bio'), null, { timeout: 8000 });
+  const rec = await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio'));
+  assert.deepEqual(Object.keys(JSON.parse(rec)).sort(), ['ct', 'id', 'iv', 'salt']);
+  assert.ok(!rec.includes(PIN), 'the PIN is kept encrypted, never as it is');
+  assert.match(await page.$eval('#view', e => e.textContent), /On: one look or touch opens the app/);
+
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  // it asks straight away, and with the face accepted the app opens without a tap
+  await page.waitForSelector('#lock[hidden]', { state: 'attached', timeout: 8000 });
+  assert.equal(await page.$eval('#pinIn', e => e.value), '', 'nothing left in the box');
+  assert.ok(await page.evaluate(() => !!cryptoKey), 'unlocked with the PIN Face ID gave back');
+
+  // a new PIN: the one kept for Face ID would no longer open anything, so it goes
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="changePin"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(900);
+  await page.fill('#dlgIn', '5551234'); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', '5551234'); await page.click('#dlgForm button[value="ok"]'); await page.waitForTimeout(900);
+  assert.equal(await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio')), null);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Turn this device’s lock back on in Settings/);
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  assert.equal(await page.$eval('#bioGo', b => b.hidden), true, 'only the PIN now');
+});
+
+test('Face ID: a kept PIN that no longer opens the figures is dropped, and the PIN asked for', skip, async t => {
+  const PIN = '4829137';
+  const page = await open(t, { local: true, setup: faceId });
+  page.on('download', d => d.cancel().catch(() => {}));
+  await turnPinOn(page, PIN);
+  await page.click('[data-act="bioSetup"]'); await page.waitForTimeout(200);
+  await page.fill('#dlgIn', PIN); await page.click('#dlgForm button[value="ok"]');
+  await page.waitForFunction(() => !!localStorage.getItem('decs-stuff-v1:bio'), null, { timeout: 8000 });
+  // the figures sealed under another PIN, as a second tab changing it would leave them
+  await page.evaluate(async () => { await rekey('9998887'); });
+  await page.reload();
+  await page.waitForSelector('#lock:not([hidden])', { timeout: 5000 });
+  await page.waitForFunction(() => /needs turning on again/.test(document.getElementById('lockErr').textContent), null, { timeout: 8000 });
+  assert.equal(await page.$eval('#bioGo', b => b.hidden), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('decs-stuff-v1:bio')), null);
+  await page.fill('#pinIn', '9998887'); await page.click('#lockGo');
+  await page.waitForSelector('#lock[hidden]', { state: 'attached', timeout: 8000 });
 });
 
 test('a short PIN is refused', skip, async t => {
@@ -795,7 +860,7 @@ test('the gear opens Settings: theme, PIN, backup and what is on the device', sk
     'Home no longer carries the settings card');
   await page.click('#settingsBtn'); await page.waitForTimeout(250);
   const heads = await page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(heads, ['Appearance', 'PIN lock', 'Backup', 'About']);
+  assert.deepEqual(heads, ['Appearance', 'PIN lock', 'Backup', 'About'], 'Bank feeds is put away until a relay is set');
   assert.ok(await page.$eval('#settingsBtn', e => e.classList.contains('on')), 'the gear shows it is open');
   assert.equal(await page.$$eval('.tabs button.on', e => e.length), 0, 'no bottom tab is lit');
 
@@ -866,7 +931,7 @@ test('Home is a dashboard: attention items, this week, and headline tiles', skip
   data.money.savings = { balance: 400, monthly: 100, goals: [{ id: 'p1', name: 'Holiday', cost: 1000 }] };
   const page = await open(t, { on: '2026-09-09', data });   // 16 days to pay day, balance 8 days old
   const heads = await page.$$eval('#view .card h2', es => es.map(e => e.firstChild.textContent.trim()));
-  assert.deepEqual(heads, ['Needs a look', 'This week', 'Saving', 'Everything else']);
+  assert.deepEqual(heads, ['Needs a look', 'This week', 'Saving'], 'games, jobs and cards are under More');
 
   const attn = await page.$$eval('.attnrow', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
   assert.ok(attn.some(x => /Balance is 8 days old/.test(x)), 'stale balance flagged');
@@ -881,6 +946,14 @@ test('Home is a dashboard: attention items, this week, and headline tiles', skip
   const tiles = await page.$$eval('.tile .cap', es => es.map(e => e.textContent));
   assert.deepEqual(tiles, ['Safe to spend', 'Next pay day', 'Saved this year', 'Savings less short-term debt']);
   assert.match(await page.$eval('.tiles', e => e.textContent), /in 16 days · Fri\s25\sSep/);
+  // each figure is one tap from where it comes from
+  for (const [cap, title, sec] of [['Next pay day', 'Pay', null], ['Saved this year', 'Money', 'history'], ['Savings less short-term debt', 'Money', 'saving'], ['Safe to spend', 'Money', 'now']]) {
+    await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+    await page.click(`.tiles.home button:has(.cap:text-is("${cap}"))`); await page.waitForTimeout(250);
+    assert.equal(await page.$eval('#title', e => e.textContent), title, cap);
+    if (sec) assert.equal(await page.$eval('.subnav [data-act="moneyTab"][aria-pressed="true"]', e => e.dataset.v), sec, cap);
+  }
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
 
   await page.click('.attnrow'); await page.waitForTimeout(300);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Money', 'an attention row opens the section that deals with it');
@@ -1773,8 +1846,8 @@ test('undated games sit at the bottom of the log, and a game dated ahead is not 
   data.games = [{ id: 'a', game: 'Halo', date: null, notes: '' }, { id: 'b', game: 'DOOM 64', date: '2026-08-14', notes: '' },
     { id: 'c', game: 'Zelda', date: '2026-09-15', notes: '' }];
   const page = await open(t, { on: '2026-09-09', data });
-  assert.match(await page.$eval('#view', e => e.textContent.replace(/\s+/g, ' ')), /DOOM 64\s*last completed · 26 days ago/);
   await goTab(page, 'games'); await page.waitForTimeout(250);
+  assert.match(await page.$eval('.glance', e => e.textContent.replace(/\s+/g, ' ')), /Last completed: DOOM 64, 26 days ago/);
   assert.deepEqual(await page.$$eval('.yearhead', hs => hs.map(h => h.textContent.split(' ·')[0])), ['2026', 'undated']);
 });
 
@@ -2457,19 +2530,26 @@ test('four tabs: Lists, Games and Wi-Fi live under More, each a tap away', skip,
   const page = await open(t);
   assert.deepEqual(await page.$$eval('.tabs [role="tab"]', bs => bs.map(b => b.textContent.trim())), ['Home', 'Pay', 'Money', 'More']);
   await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
-  assert.deepEqual(await page.$$eval('[data-act="moreTab"]', bs => bs.map(b => b.textContent)), ['House & cards', 'Games', 'Wi-Fi']);
+  assert.deepEqual(await page.$$eval('.subnav [data-act="moreTab"]', bs => bs.map(b => b.textContent)), ['House & cards', 'Games', 'Wi-Fi']);
+  assert.deepEqual(await page.$$eval('.glance .stat', bs => bs.map(b => b.textContent)), ['1games this year', '0/1house jobs', '100%collections'],
+    'the rest at a glance, moved here from Home');
   assert.equal(await page.$eval('#title', e => e.textContent), 'House & cards', 'More opens on the house jobs and cards');
-  await page.click('[data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
+  await page.click('.subnav [data-act="moreTab"][data-v="wifi"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
   // More comes back to the section it was left on
   await page.click('.tabs button[data-tab="home"]'); await page.click('.tabs button[data-tab="more"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Wi-Fi');
-  // Home's shortcuts land on More, on the right section, with More lit up in the bar
-  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
-  await page.click('#view [data-act="tab"][data-tab="games"]'); await page.waitForTimeout(200);
+  // each figure at the top is the way into its section
+  await page.click('.glance .stat[data-v="games"]'); await page.waitForTimeout(200);
   assert.equal(await page.$eval('#title', e => e.textContent), 'Games');
   assert.equal(await page.$eval('.tabs button.on', e => e.dataset.tab), 'more');
-  assert.equal(await page.$eval('[data-act="moreTab"][aria-pressed="true"]', e => e.dataset.v), 'games');
+  assert.equal(await page.$eval('.subnav [data-act="moreTab"][aria-pressed="true"]', e => e.dataset.v), 'games');
+  // and a link elsewhere that names a section still lands on More, on that section
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+  await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'tab'; b.dataset.tab = 'lists'; b.id = 'x'; document.getElementById('view').append(b); });
+  await page.click('#x'); await page.waitForTimeout(200);
+  assert.equal(await page.$eval('#title', e => e.textContent), 'House & cards');
+  assert.equal(await page.$eval('.tabs button.on', e => e.dataset.tab), 'more');
 });
 
 test('undo brings back the More section the change was made on', skip, async t => {
@@ -2564,6 +2644,485 @@ test('Wi-Fi shows each spot against its first test: what it was, and the change'
   assert.deepEqual(rooms, [
     ['Hall', '3 tests · last yesterday 20:00 · was 40.0 on 01 Sep', '+80.5', 'wdelta pos'],
     ['Loft', '2 tests · last yesterday 19:55 · was 30.0 on 01 Sep', '−7.6', 'wdelta neg']]);
+});
+
+/* ---------- bank feeds ----------
+   The relay is pretended here, at its own address, the way the Wi-Fi tests
+   pretend Cloudflare: every call is recorded, and each path answers from the
+   test's own table (an { status, body } for an error, 'abort' for no answer). */
+const RELAY = 'https://decs-bank.test.workers.dev';
+const REL_H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Content-Type': 'application/json' };
+const BANK_LIST = { banks: [{ name: 'American Express', country: 'GB', days: 90 }, { name: 'Barclays Personal', country: 'GB', days: 180 }, { name: 'Monzo', country: 'GB', days: 180 }] };
+function fakeRelay(answers = {}) {
+  const calls = [];
+  const setup = page => page.route(RELAY + '/**', async route => {
+    const r = route.request();
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: REL_H });
+    const u = new URL(r.url());
+    const call = { path: u.pathname, q: Object.fromEntries(u.searchParams), body: r.postData() ? JSON.parse(r.postData()) : null };
+    calls.push(call);
+    let a = answers[u.pathname];
+    if (typeof a === 'function') a = await a(call, calls);
+    if (a === undefined) a = { '/banks': BANK_LIST, '/health': { ok: true, checks: [] }, '/unlink': { ok: true } }[u.pathname] || {};
+    if (a === 'abort') return route.abort();
+    return route.fulfill({ status: a.status || 200, headers: REL_H, body: JSON.stringify(a.status ? a.body : a) });
+  });
+  return { calls, setup, reads: () => calls.filter(c => c.path === '/balances').map(c => c.q.account) };
+}
+const BANK_LINK = (extra = {}) => Object.assign({ bank: 'Barclays Personal', session: 'sess-bank-0001', until: '2027-03-08T09:00:00Z',
+  accounts: [{ uid: 'acc-cur-0001', label: 'Bank Account', type: 'CACC', currency: 'GBP', ends: '5678', limit: 500 }],
+  account: 'acc-cur-0001', at: null, figure: null, how: null, gone: false }, extra);
+const AMEX_LINK = (extra = {}) => Object.assign({ bank: 'American Express', session: 'sess-amex-0001', until: '2026-12-08T09:00:00Z',
+  accounts: [{ uid: 'acc-amex-0001', label: 'Platinum Cashback', type: 'CARD', currency: 'GBP', ends: '1004', limit: 5000 }],
+  account: 'acc-amex-0001', at: null, figure: null, how: null, gone: false }, extra);
+const withFeeds = (feeds, money = {}) => { const d = JSON.parse(JSON.stringify(SAMPLE));
+  d.feeds = Object.assign({ relay: RELAY, bank: null, amex: null, pending: null }, feeds); Object.assign(d.money, money); return d; };
+const bals = (...rows) => ({ balances: rows.map(([type, amount]) => ({ type, amount, currency: 'GBP', at: null })) });
+const settle = page => page.waitForTimeout(400);
+
+test('bank feeds: the relay address is tidied up, checked, and a wrong one refused', skip, async t => {
+  const relay = fakeRelay({ '/health': { ok: true, checks: [{ ok: true, text: 'Application ID is set' }] } });
+  const page = await open(t, { setup: relay.setup, feeds: true });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /Bank feedsoff/);
+  assert.ok(await page.$('#feeds details[data-key="feedsetup"]'), 'how to set it up is there, folded');
+  // pasted however it comes: no https, a path and a slash on the end
+  await page.fill('#fb_relay', 'decs-bank.test.workers.dev/some/path/');
+  await page.press('#fb_relay', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).feeds.relay, RELAY);
+  assert.match(await page.$eval('#feeds .row', e => e.textContent), /decs-bank\.test\.workers\.dev · Ready/);
+  assert.deepEqual(relay.calls.map(c => c.path), ['/health'], 'checked as soon as it is saved');
+  assert.equal(await page.$eval('#undoBtn', b => b.hidden), true, 'a setting, not a figure: nothing to undo');
+  // a plain http address is not one the relay can be at
+  await page.click('[data-act="feedRelayEdit"]'); await page.waitForTimeout(150);
+  await page.fill('#fb_relay', 'http://example.com'); await page.press('#fb_relay', 'Tab'); await settle(page);
+  assert.match(await page.$eval('#toast', e => e.textContent), /isn't a web address/);
+  assert.equal((await stored(page)).feeds.relay, RELAY, 'left as it was');
+});
+
+test('bank feeds: choose the bank, approve it there, come back, and the balance fills itself in', skip, async t => {
+  let claims = 0;
+  const relay = fakeRelay({
+    '/link': { url: 'https://auth.enablebanking.test/ais/start?sessionid=abc', until: '2027-03-08T08:00:00.000Z' },
+    '/claim': () => ++claims < 2 ? { waiting: true } : { session: 'sess-new-0001', bank: 'Barclays Personal', country: 'GB', until: '2027-03-08T09:00:00Z',
+      accounts: [{ uid: 'acc-sav-0001', label: 'Rainy Day Saver', type: 'SVGS', currency: 'GBP', ends: '9911', limit: null, hash: 'x' },
+        { uid: 'acc-cur-0001', label: 'Bank Account', type: 'CACC', currency: 'GBP', ends: '5678', limit: 500, hash: 'y' }] },
+    // £500 overdraft inside the available figure, and £60 still pending
+    '/balances': call => call.q.account === 'acc-cur-0001' ? bals(['ITBD', '300.00'], ['ITAV', '740.00']) : bals(['ITBD', '2500.00']),
+  });
+  const page = await open(t, { data: withFeeds({}), setup: async p => {
+    await relay.setup(p);
+    await p.context().route('https://auth.enablebanking.test/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Your bank</p>' }));
+  } });
+  assert.deepEqual(relay.reads(), [], 'nothing linked, nothing read');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="feedPick"][data-slot="bank"]'); await page.waitForSelector('#fb_pick');
+  assert.deepEqual(await page.$$eval('#fb_pick option', o => o.map(x => x.textContent)), ['Choose…', 'American Express', 'Barclays Personal', 'Monzo']);
+  await page.selectOption('#fb_pick', 'Barclays Personal');
+  await page.click('[data-act="feedConnect"][data-slot="bank"]');
+  await page.waitForSelector('a[data-act="feedGo"]');
+  const go = await page.$eval('a[data-act="feedGo"]', a => ({ href: a.href, text: a.textContent, target: a.target }));
+  assert.deepEqual(go, { href: 'https://auth.enablebanking.test/ais/start?sessionid=abc', text: 'Go to Barclays Personal', target: '_blank' });
+  const started = relay.calls.find(c => c.path === '/link').body;
+  assert.equal(started.name, 'Barclays Personal'); assert.equal(started.country, 'GB');
+  assert.match(started.state, /^[A-Za-z0-9_-]{24}$/, 'a random ticket to collect the link with');
+  assert.equal(started.back, origin + '/index.html');
+  assert.equal((await stored(page)).feeds.pending.state, started.state, 'kept, in case the phone closes the app meanwhile');
+
+  // off to the bank, and back
+  const [bankPage] = await Promise.all([page.waitForEvent('popup'), page.click('a[data-act="feedGo"]')]);
+  await bankPage.close();
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('decs-stuff-v1')).money.balance === 240, null, { timeout: 15000 });
+  assert.ok(claims >= 2, 'asked again until the bank had answered');
+  assert.ok(relay.calls.filter(c => c.path === '/claim').every(c => c.q.state === started.state));
+  const s = await stored(page);
+  assert.equal(s.feeds.pending, null);
+  assert.equal(s.feeds.bank.session, 'sess-new-0001');
+  assert.equal(s.feeds.bank.account, 'acc-cur-0001', 'the current account, not the savings');
+  assert.deepEqual(relay.reads(), ['acc-cur-0001']);
+  assert.equal(s.money.balance, 240, 'the available figure, less the overdraft it had in it');
+  assert.equal(s.money.balanceOn, '2026-09-09', 'dated today, as if typed');
+  assert.deepEqual(s.money.balanceLog.slice(-1)[0], { on: '2026-09-09', balance: 240, adj: 0 }, 'and logged for the spending sums');
+  assert.match(await page.$eval('.feedrow[data-slot="bank"]', e => e.textContent), /Barclays Personal.*Bank Account ••5678 · £240\.00 at \d\d:\d\d · until 8\sMar\s2027/);
+
+  await goTab(page, 'money'); await page.waitForTimeout(200);
+  assert.equal(await page.$('[data-set="money.balance"]'), null, 'kept up to date, so no box to type in');
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /Bank balance today\s*£240\.00\s*Edit/);
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent), /From Barclays Personal at \d\d:\d\d\.Refresh/);
+  assert.equal(await page.$eval('#undoBtn', b => b.getAttribute('aria-label')), 'Undo the balance from Barclays Personal');
+  // undo takes the figure back, never the link
+  await page.click('#undoBtn'); await page.waitForTimeout(300);
+  const u = await stored(page);
+  assert.equal(u.money.balance, 1000);
+  assert.equal(u.feeds.bank.session, 'sess-new-0001');
+  // another account on the same link, chosen in Settings, is read at once
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await unfold(page, 'feedmanage');
+  await page.selectOption('#feeds select[data-feed-account="bank"]', 'acc-sav-0001'); await settle(page);
+  assert.deepEqual(relay.reads(), ['acc-cur-0001', 'acc-sav-0001']);
+  assert.equal((await stored(page)).money.balance, 2500);
+});
+
+test('bank feeds: a bank that turns the link down, or passes on no accounts, says so and links nothing', skip, async t => {
+  let answer = { error: 'access_denied', message: 'Cancelled by user' };
+  const relay = fakeRelay({ '/link': { url: 'https://auth.enablebanking.test/x' }, '/claim': () => answer });
+  const page = await open(t, { data: withFeeds({}), setup: relay.setup });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('a[data-act="feedGo"]');
+  assert.equal(relay.calls.find(c => c.path === '/link').body.name, 'American Express', 'the card needs no choosing');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /American Express didn't link: Cancelled by user\./);
+  assert.equal((await stored(page)).feeds.amex, null);
+  answer = { session: 'sess-x-0001', bank: 'American Express', until: null, accounts: [] };
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('a[data-act="feedGo"]');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.match(await page.$eval('#feeds', e => e.textContent), /no accounts came back/);
+  assert.equal((await stored(page)).feeds.amex, null);
+  // and one started but given up on goes back to the button
+  await page.click('[data-act="feedConnect"][data-slot="amex"]'); await page.waitForSelector('[data-act="feedCancel"]');
+  answer = { waiting: true };
+  await page.click('[data-act="feedCancel"]'); await page.waitForTimeout(200);
+  assert.equal((await stored(page)).feeds.pending, null);
+  assert.ok(await page.$('[data-act="feedConnect"][data-slot="amex"]'));
+});
+
+test('bank feeds: the card fills in from American Express, and Pay now holds until the payment lands', skip, async t => {
+  let owed = '-912.40';
+  const relay = fakeRelay({ '/balances': () => bals(['ITBD', owed], ['ITAV', '4087.60']) });
+  const page = await open(t, { data: withFeeds({ amex: AMEX_LINK({ until: '2026-12-08T09:00:00Z' }) }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  assert.equal((await stored(page)).money.amex, 912.4, 'what is owed, not the credit left');
+  assert.match(await page.$eval('.readrow[data-slot="amex"]', e => e.textContent), /Card balance owed\s*£912\.40/);
+  assert.match(await page.$eval('.feedline[data-slot="amex"]', e => e.textContent), /From American Express at \d\d:\d\d/);
+  await page.click('[data-act="amexClear"]'); await settle(page);
+  let s = await stored(page);
+  assert.equal(s.money.amex, 0);
+  assert.deepEqual(s.money.amexHold, { was: 912.4, on: '2026-09-09' });
+  // American Express has not shown the payment yet: the figure it gives would put the card back
+  await page.click('[data-act="feedRefresh"][data-slot="amex"]'); await settle(page);
+  assert.equal((await stored(page)).money.amex, 0, 'still paid');
+  assert.match(await page.$eval('.feedline[data-slot="amex"]', e => e.textContent), /kept until American Express shows the payment, at most until 14\sSep/);
+  // and now it has, with a little spent on the card since
+  owed = '-12.40';
+  await page.click('[data-act="feedRefresh"][data-slot="amex"]'); await settle(page);
+  s = await stored(page);
+  assert.equal(s.money.amex, 12.4); assert.equal(s.money.amexHold, null);
+  // a figure typed by hand holds the same way
+  await page.click('[data-act="feedEdit"][data-slot="amex"]'); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.amex', 'Edit opens the box, ready to type');
+  await page.fill('[data-set="money.amex"]', '0'); await page.press('[data-set="money.amex"]', 'Tab'); await settle(page);
+  assert.deepEqual((await stored(page)).money.amexHold, { was: 12.4, on: '2026-09-09' });
+  assert.deepEqual(relay.reads(), ['acc-amex-0001', 'acc-amex-0001', 'acc-amex-0001']);
+});
+
+test('bank feeds: after Pay now the bank balance keeps the payment off until it leaves the account', skip, async t => {
+  let bank = '1000.00';
+  const relay = fakeRelay({ '/balances': c => c.q.account === 'acc-amex-0001' ? bals(['ITBD', '-900.00']) : bals(['XPCD', bank]) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2027-03-08T09:00:00Z' }) }, { overdraft: 0 }),
+    tab: 'money', setup: relay.setup });
+  await settle(page);
+  let m = (await stored(page)).money;
+  assert.equal(m.balance, 1000); assert.equal(m.amex, 900);
+  await page.click('[data-act="amexClear"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balanceAdj, -900);
+  assert.deepEqual(m.payHold, { amt: 900, was: 1000, on: '2026-09-09' });
+  // the bank is read again before the payment has gone: it must not put the £900 back
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balance, 1000); assert.equal(m.balanceAdj, -900, 'still off');
+  assert.ok(m.payHold && m.amexUndo, 'still waiting, and Pay now can still be undone');
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent),
+    /£900\.00 paid to the card stays off until Barclays Personal shows it, at most until 14\sSep/);
+  // and now it has gone, with £20 spent besides
+  bank = '80.00';
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  m = (await stored(page)).money;
+  assert.equal(m.balance, 80); assert.equal(m.balanceAdj, 0); assert.equal(m.payHold, null);
+  assert.equal(m.balanceLog[m.balanceLog.length - 1].adj, -900, 'logged with the reading it left in, so it is not counted as spent');
+});
+
+test('bank feeds: a bill that has left the bank ticks itself off, and the rest shows where the money went', skip, async t => {
+  const txns = { transactions: [
+    { id: 'E1', date: '2026-09-08', amount: 168, currency: 'GBP', name: 'LEEDS CITY COUNCIL · CTAX 4471', pending: false },
+    { id: 'E2', date: '2026-09-07', amount: 42.1, currency: 'GBP', name: 'TESCO STORES 2231', pending: false },
+    { id: 'E3', date: '2026-09-08', amount: 3.8, currency: 'GBP', name: 'PRET A MANGER 0042', pending: false },
+    { id: 'E4', date: '2026-09-09', amount: 4.2, currency: 'GBP', name: 'PRET A MANGER 0042', pending: true },
+    { id: 'E5', date: '2026-09-02', amount: 780, currency: 'GBP', name: 'HOMES LETTINGS', pending: false },
+  ] };
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']), '/transactions': txns });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  const tx = relay.calls.find(c => c.path === '/transactions');
+  assert.deepEqual(tx.q, { account: 'acc-cur-0001', from: '2026-08-05' }, 'five weeks back, for the account being read');
+  let d = await stored(page);
+  const ct = d.money.bills.find(b => b.name === 'Council Tax');
+  assert.deepEqual(ct.gone, { '2026-09': '2026-09-08' }, 'due on the 14th, gone on the 8th');
+  assert.equal(d.feeds.bank.ticked['2|2026-09'], 'i:E1');
+  assert.ok(!d.money.bills.find(b => b.name === 'Rent').gone, 'rent was due on the 1st: claimed, not ticked');
+  assert.match(await page.$eval('#toast', e => e.textContent), /Council Tax has left Barclays Personal: ticked off/);
+  assert.match(await page.$eval('.ledger.ticks', e => e.textContent), /Council Tax.*left Barclays Personal 0?8\sSep/);
+  // where the rest went: bills left out
+  const went = await page.$eval('#went', e => e.textContent);
+  assert.match(went, /Tesco Stores.*£42\.10/); assert.match(went, /Pret A Manger2 payments.*£8\.00/);
+  assert.doesNotMatch(went.split('Latest payments')[0], /Council|Homes/);
+  assert.match(went, /£50\.10/);
+  // not this one after all: unticked, and it stays unticked when the bank is read again
+  await page.click('.ledger.ticks button.paid.on'); await settle(page);
+  await page.click('[data-act="feedRefresh"][data-slot="bank"]'); await settle(page);
+  d = await stored(page);
+  assert.ok(!d.money.bills.find(b => b.name === 'Council Tax').gone, 'left unticked');
+  assert.deepEqual(d.feeds.bank.refused, ['2|2026-09']);
+  assert.deepEqual(d.feeds.bank.ticked, {});
+  assert.equal(relay.calls.filter(c => c.path === '/transactions').length, 2, 'read again when refreshed by hand');
+});
+
+test('bank feeds: payments are read at most once an hour, and a bank that will not give them still gives the balance', skip, async t => {
+  let n = 0;
+  const relay = fakeRelay({ '/balances': () => bals(['XPCD', String(1000 - 10 * n++)]), '/transactions': { status: 502, body: { error: 'BANK_API_ERROR', message: 'Not supported' } } });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup, allow: /status of 502/ });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 1000);
+  assert.equal((await stored(page)).feeds.bank.txnAt, null, 'not read, so tried again next time');
+  assert.equal(await page.$('#went'), null);
+});
+
+test('bank feeds: a linked balance is shown rather than typed, with Edit for when it is wrong', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  assert.equal(await page.$('[data-set="money.balance"]'), null);
+  await page.click('[data-act="feedEdit"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.balance');
+  await page.fill('[data-set="money.balance"]', '950'); await page.press('[data-set="money.balance"]', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).money.balance, 950, 'typed, and used until the next reading');
+  assert.ok(await page.$('[data-set="money.balance"]'), 'the box stays open until Done');
+  await page.click('[data-act="feedEditDone"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /£950\.00/);
+});
+
+test('bank feeds: pulling down from the top of Home reads every link again', skip, async t => {
+  let n = 0;
+  const relay = fakeRelay({ '/balances': c => c.q.account === 'acc-amex-0001' ? bals(['ITBD', '-100.00']) : bals(['XPCD', String(1000 + 10 * n++)]) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2027-03-08T09:00:00Z' }) }), setup: relay.setup, touch: true });
+  await settle(page);
+  assert.equal(relay.reads().length, 2, 'both read on opening');
+  const pull = (dy) => page.evaluate(dy => {
+    const at = y => [new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: y })];
+    const fire = (type, y) => document.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : at(y), changedTouches: at(y), bubbles: true }));
+    fire('touchstart', 150); fire('touchmove', 150 + dy / 2);
+    const mid = { shown: !document.getElementById('ptr').hidden };
+    fire('touchmove', 150 + dy); fire('touchend', 150 + dy);
+    return mid;
+  }, dy);
+  assert.deepEqual(await pull(40), { shown: true }, 'the arrow comes down with the finger');
+  await settle(page);
+  assert.equal(relay.reads().length, 2, 'not far enough: nothing read');
+  await pull(120); await settle(page);
+  assert.deepEqual(relay.reads().slice(2).sort(), ['acc-amex-0001', 'acc-cur-0001'], 'far enough: both read again, inside 15 minutes');
+  assert.equal((await stored(page)).money.balance, 1010);
+  assert.match(await page.$eval('#toast', e => e.textContent), /Updated from Barclays Personal and American Express/);
+  assert.equal(await page.$eval('#ptr', e => e.hidden), true, 'and the arrow goes once it is done');
+});
+
+/* The phone's side of Web Push, which headless Chromium has no push service
+   for: permission granted, and a subscription handed back. */
+const pushPhone = relay => async page => {
+  await relay.setup(page);
+  await page.addInitScript(() => {
+    window.__subs = 0;
+    Notification.requestPermission = async () => 'granted';
+    const sub = { toJSON: () => ({ endpoint: 'https://push.example.net/send/abc', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } }), unsubscribe: async () => true };
+    const reg = { pushManager: { getSubscription: async () => (window.__subs ? sub : null), subscribe: async o => { window.__subs++; window.__key = o.applicationServerKey.length; return sub; } } };
+    Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve(reg) });
+    ServiceWorkerContainer.prototype.getRegistration = async () => reg;
+  });
+};
+test('bank feeds: the morning summary is turned on in Settings, and kept up to date with the figures', skip, async t => {
+  let planStatus = 200;
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']), '/push/key': { key: 'B' + 'A'.repeat(86) },
+    '/push/subscribe': { id: 'p'.repeat(32), sent: true }, '/push/plan': () => planStatus === 200 ? { ok: true } : { status: 404, body: { error: 'PUSH_UNKNOWN', message: 'No such subscription' } },
+    '/push/unsubscribe': { ok: true } });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: pushPhone(relay), allow: /status of 404/ });
+  await settle(page);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /Morning summaryA notification at 8am/);
+  await page.click('[data-act="pushOn"]');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('decs-stuff-v1')).feeds.push, null, { timeout: 5000 });
+  assert.deepEqual((await stored(page)).feeds.push, { id: 'p'.repeat(32), on: '2026-09-09' });
+  assert.equal(await page.evaluate(() => window.__key), 65, 'subscribed with the relay\'s key');
+  const sub = relay.calls.find(c => c.path === '/push/subscribe').body;
+  assert.equal(sub.subscription.endpoint, 'https://push.example.net/send/abc');
+  assert.equal(sub.plan.on, '2026-09-09'); assert.equal(sub.plan.payday, '2026-09-25');
+  assert.equal(sub.plan.account, 'acc-cur-0001', 'the balance is the bank\'s own, read today: the relay may read it again');
+  assert.equal(sub.plan.type, 'XPCD'); assert.equal(sub.plan.bank, 1000);
+  assert.ok(sub.plan.bills.some(b => b.n === 'Council Tax' && b.d === '2026-09-14' && b.a === 168));
+  assert.match(await page.$eval('#toast', e => e.textContent), /one is on its way now/);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /On: at 8am each day/);
+  // a change to the figures goes to the relay a moment later, once
+  await goTab(page, 'money'); await unfold(page, 'nowset');
+  await page.fill('[data-set="money.buffer"]', '500'); await page.press('[data-set="money.buffer"]', 'Tab');
+  await page.waitForTimeout(3200);
+  const plans = relay.calls.filter(c => c.path === '/push/plan');
+  assert.equal(plans.length, 1);
+  assert.equal(plans[0].body.id, 'p'.repeat(32));
+  assert.equal(plans[0].body.plan.safe, sub.plan.safe - 200, 'the bigger buffer is in it');
+  // a relay that has lost it says so
+  planStatus = 404;
+  await page.fill('[data-set="money.buffer"]', '400'); await page.press('[data-set="money.buffer"]', 'Tab');
+  await page.waitForTimeout(3200);
+  assert.equal((await stored(page)).feeds.push.lost, true);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('#pushrow', e => e.textContent), /lost it.*Turn on again/);
+  // and off
+  planStatus = 200;
+  await page.click('[data-act="pushOn"]');
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('decs-stuff-v1')).feeds.push.lost, null, { timeout: 5000 });
+  await page.click('[data-act="pushOff"]'); await settle(page);
+  assert.equal((await stored(page)).feeds.push, null);
+  assert.deepEqual(relay.calls.filter(c => c.path === '/push/unsubscribe').map(c => c.body), [{ id: 'p'.repeat(32) }]);
+});
+
+test('bank feeds: a bank that does not say its overdraft limit has the one set here taken off', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['ITBD', '300.00'], ['ITAV', '740.00']) });   // £500 overdraft in it, £60 pending
+  const link = BANK_LINK(); link.accounts[0].limit = null;
+  const page = await open(t, { data: withFeeds({ bank: link }, { overdraft: 500 }), setup: relay.setup });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 240, 'not 300, which leaves out the £60 still pending');
+});
+
+test('bank feeds: read on opening and on coming back, but not more than every 15 minutes', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1180.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: relay.setup });
+  await settle(page);
+  assert.deepEqual(relay.reads(), ['acc-cur-0001'], 'read as the app opens');
+  await page.evaluate(() => { dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+  await settle(page);
+  assert.equal(relay.reads().length, 1, 'not again a moment later');
+  for (const [at, reads] of [['2026-09-09T08:50:00Z', 0], ['2026-09-09T08:40:00Z', 1]]) {
+    const r = fakeRelay({ '/balances': bals(['XPCD', '1180.00']) });
+    const p = await open(t, { data: withFeeds({ bank: BANK_LINK({ at, figure: 1180 }) }), setup: r.setup });
+    await settle(p);
+    assert.equal(r.reads().length, reads, `last read at ${at}`);
+  }
+});
+
+test('bank feeds: a link that has ended says so on Home and stops asking; one ending soon gives notice', skip, async t => {
+  const relay = fakeRelay({ '/balances': call => call.q.account === 'acc-cur-0001'
+    ? { status: 410, body: { error: 'EXPIRED_SESSION', message: 'Session is expired' } } : bals(['ITBD', '-50.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK(), amex: AMEX_LINK({ until: '2026-09-14T09:00:00Z' }) }), setup: relay.setup,
+    allow: /Failed to load resource/ });
+  await settle(page);
+  assert.equal((await stored(page)).feeds.bank.gone, true);
+  await page.click('.tabs button[data-tab="home"]'); await page.waitForTimeout(200);
+  const attn = await page.$$eval('.attnrow', r => r.map(x => x.textContent.replace(/\s+/g, ' ')));
+  assert.ok(attn.some(x => /The Barclays Personal link has ended\. Your balance has stopped updating/.test(x)), attn.join(' | '));
+  assert.ok(attn.some(x => /The American Express link ends in 5 days\./.test(x)), attn.join(' | '));
+  assert.equal(await page.$eval('.attnrow.bad', e => e.dataset.tab), 'settings', 'one tap to where it is fixed');
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); await settle(page);
+  assert.equal(relay.reads().filter(a => a === 'acc-cur-0001').length, 1, 'an ended link is not asked again');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('.feedrow[data-slot="bank"] [data-act="feedConnect"][data-bank="Barclays Personal"]'), 'connect again, to the same bank');
+  assert.ok(await page.$('.feedrow[data-slot="amex"] [data-act="feedConnect"]'), 'and the card, before it runs out');
+});
+
+test('bank feeds: no signal leaves the last figure alone and says so', skip, async t => {
+  const relay = fakeRelay({ '/balances': 'abort' });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK({ at: '2026-09-08T18:02:00Z', figure: 1000 }) }), tab: 'money', setup: relay.setup,
+    allow: /Failed to load resource/ });
+  await settle(page);
+  assert.equal((await stored(page)).money.balance, 1000);
+  assert.match(await page.$eval('.feedline[data-slot="bank"]', e => e.textContent), /The relay could not be reached\. Showing the last figure\./);
+  assert.equal(await page.$eval('.feedline[data-slot="bank"]', e => e.className), 'feedline bad');
+});
+
+test('bank feeds: a figure arriving while a box is being typed in waits, and the typing is kept', skip, async t => {
+  let answer;
+  const held = new Promise(r => { answer = r; });
+  const relay = fakeRelay({ '/balances': () => held });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await unfold(page, 'nowset');
+  await page.click('[data-set="money.buffer"]');
+  await page.fill('[data-set="money.buffer"]', '45');
+  answer(bals(['XPCD', '880.00'])); await settle(page);
+  assert.equal((await stored(page)).money.balance, 880, 'the figure is in');
+  assert.equal(await page.$eval('[data-set="money.buffer"]', e => e.value), '45', 'and the box still has what was typed');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'money.buffer');
+  await page.press('[data-set="money.buffer"]', 'Tab'); await settle(page);
+  assert.equal((await stored(page)).money.buffer, 45);
+  assert.match(await page.$eval('.readrow[data-slot="bank"]', e => e.textContent), /£880\.00/, 'drawn once the box was left');
+});
+
+test('bank feeds: undo, a restored backup and clearing the data all keep this phone\'s links', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '1000.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), tab: 'money', setup: relay.setup });
+  await settle(page);
+  await unfold(page, 'nowset');
+  await page.fill('[data-set="money.buffer"]', '50'); await page.press('[data-set="money.buffer"]', 'Tab'); await settle(page);
+  await page.click('#undoBtn'); await settle(page);
+  assert.equal((await stored(page)).feeds.bank.session, 'sess-bank-0001', 'undo');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  const old = JSON.parse(JSON.stringify(SAMPLE)); old.feeds = { relay: 'https://someone-else.workers.dev', bank: null, amex: AMEX_LINK(), pending: null };
+  await page.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+  await settle(page);
+  let f = (await stored(page)).feeds;
+  assert.equal(f.relay, RELAY, 'this phone\'s relay'); assert.equal(f.bank.session, 'sess-bank-0001', 'and its own link');
+  assert.equal(f.amex.session, 'sess-amex-0001', 'what the backup had and this phone had not');
+  await page.click('[data-act="reset"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('#dlgForm p', e => e.textContent), /Your bank feeds stay linked/);
+  await page.click('#dlgForm button[value="ok"]'); await settle(page);
+  f = (await stored(page)).feeds;
+  assert.equal(f.bank.session, 'sess-bank-0001', 'clearing the figures');
+});
+
+test('bank feeds: disconnecting ends the link at the bank and leaves the figures as they are', skip, async t => {
+  const relay = fakeRelay({ '/balances': bals(['XPCD', '640.00']) });
+  const page = await open(t, { data: withFeeds({ bank: BANK_LINK() }), setup: relay.setup });
+  await settle(page);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  await unfold(page, 'feedmanage');
+  await page.click('[data-act="feedDrop"][data-slot="bank"]'); await page.waitForTimeout(150);
+  assert.match(await page.$eval('#dlgTitle', e => e.textContent), /Disconnect Barclays Personal\?/);
+  await page.click('#dlgForm button[value="ok"]'); await settle(page);
+  const s = await stored(page);
+  assert.equal(s.feeds.bank, null);
+  assert.equal(s.money.balance, 640, 'the last figure stays');
+  assert.deepEqual(relay.calls.filter(c => c.path === '/unlink').map(c => c.body), [{ session: 'sess-bank-0001' }]);
+  await goTab(page, 'money'); await page.waitForTimeout(200);
+  assert.match(await page.$eval('.feedline', e => e.textContent), /Typed by you\.Read it from your bank/);
+});
+
+test('bank feeds are put away: no card in Settings until ?feeds or a relay already set', skip, async t => {
+  const relay = fakeRelay();
+  const page = await open(t, { setup: relay.setup });
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.equal(await page.$('#feeds'), null, 'nothing to set up: no card');
+  await page.goto(origin + '/index.html?feeds'); await page.waitForSelector('#view .card');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#fb_relay'), '?feeds: asks for a relay');
+  await page.fill('#fb_relay', 'decs-bank.test.workers.dev'); await page.press('#fb_relay', 'Tab'); await settle(page);
+  await page.goto(origin + '/index.html'); await page.waitForSelector('#view .card');
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#feeds'), 'once a relay is set, the card stays');
+});
+
+test('bank feeds: a backup with links in it that do not hang together is tidied, not trusted', skip, async t => {
+  const bad = withFeeds({ relay: 'javascript:alert(1)', bank: { session: 'x', accounts: [{ uid: 7 }] },
+    amex: AMEX_LINK({ account: 'not-one-of-its-own', figure: 'lots', at: 'whenever' }),
+    pending: { slot: '__proto__', state: 'Zq8x0aB3cD4eF5gH6iJ7kL', url: 'https://x', at: '2026-09-09T08:00:00Z' } },
+    { amexHold: { was: 'some', on: '2026-09-09' } });
+  const page = await open(t, { data: bad, feeds: true });
+  const s = await stored(page);
+  assert.equal(s.feeds.relay, null);
+  assert.equal(s.feeds.bank, null, 'no account it can read');
+  assert.equal(s.feeds.amex.account, 'acc-amex-0001');
+  assert.equal(s.feeds.amex.figure, null); assert.equal(s.feeds.amex.at, null);
+  assert.equal(s.feeds.pending, null);
+  assert.equal(s.money.amexHold, null);
+  await page.click('#settingsBtn'); await page.waitForTimeout(200);
+  assert.ok(await page.$('#fb_relay'), 'no relay: asks for one');
 });
 
 test('History fills an empty month\'s earnings from Pay, and a typed figure takes over until it is cleared', skip, async t => {

@@ -141,8 +141,9 @@ function historyStep(from, to) {
   const e = from.pop();
   if (!e) return null;
   to.push({ json: JSON.stringify(S), label: e.label, tab: e.tab, sec: e.sec, more: e.more });
-  const backupOn = S.backupOn;                       // downloading a backup happened, whatever is undone
-  S = JSON.parse(e.json); S.backupOn = backupOn; normalize();
+  // downloading a backup happened, whatever is undone; and the bank links are settings, which undo never unlinks or relinks
+  const backupOn = S.backupOn, feeds = S.feeds;
+  S = JSON.parse(e.json); S.backupOn = backupOn; S.feeds = feeds; normalize();
   historyMark();
   save(hist.mark);
   tab = e.tab; if (e.sec) ui.moneyTab = e.sec; if (e.more) ui.moreTab = e.more;   // show the thing that just came back

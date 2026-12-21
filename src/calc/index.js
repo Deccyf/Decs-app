@@ -8,8 +8,10 @@ const C = (() => {
   //@include pay.js
   //@include money.js
   //@include lists.js
+  //@include feeds.js
 
   return { r2, num, isDate, isMonth, addDays, addMonths, daysBetween, today, mkey, dow, fmtD, fmtDM, fmtDow, fmtM, fmtMs, ord, gbp, pct, rate,
     easter, bankHolidays, isBankHol, isWorkingDay, shiftDue, billDates, billEvents, runway, periodFlows,
-    payCalc, payBefore, monthPay, payslipHint, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW };
+    payCalc, payBefore, monthPay, payslipHint, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW,
+    feedBalance, feedOwed, feedAccount, feedHeld, feedPaying, feedEnds, FEED_HOLD_DAYS, feedMatchBills, feedPlaces, txnKey, txnName };
 })();

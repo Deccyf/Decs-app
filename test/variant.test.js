@@ -143,7 +143,7 @@ test('what the August app stored opens with nothing lost, under the same key', s
 test('his figures are his: plain time on a Sunday, each pay day taxed on its own', skip, async t => {
   const page = await open(t);
   const card = await page.$eval('#view .card', c => c.innerText.replace(/\s+/g, ' '));
-  assert.match(card, /NEXT PAY DAY ?NEXT 20 Nov 2026/);
+  assert.match(card, /Next pay day ?NEXT 20 Nov 2026/i);
   assert.match(card, /Overtime pay £123\.96/, '6 hours at £20.66');
   assert.match(card, /Sunday pay £154\.95/, '7.5 hours at the same £20.66, and called what his seed calls it');
   assert.doesNotMatch(card, /Sunday premium/);
@@ -189,6 +189,7 @@ test('nothing on either screen belongs to the main app', skip, async t => {
   for (const [where, text] of [['pay', pay], ['settings', settings]]) {
     assert.doesNotMatch(text, /Dec's|Tracker|Excel|spreadsheet/i, where);
     assert.doesNotMatch(text, /cash flow|\bbills?\b|\bdebts?\b|saving goal|house job/i, where);
+    assert.doesNotMatch(text, /bank feeds?|open banking|relay|American Express/i, where);
   }
   assert.match(settings, /About Vince's Pay/);
   assert.match(settings, /On this device 3 pay days with hours · 2 lines every period · 1 pay rise/);

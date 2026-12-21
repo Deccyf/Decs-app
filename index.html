@@ -17,28 +17,33 @@
    token swap, not a second stylesheet.
    =================================================================== */
 :root{
-  --brand:#1F3A5F; --on-brand:#FFFFFF;
+  --brand:#1C4E9C; --on-brand:#FFFFFF;
+  /* the headline card: deep navy into the brand blue, or brick red when short */
+  --hero-1:#0D2140; --hero-2:#1C4E9C; --hero-bad-1:#5C1A10; --hero-bad-2:#A8402A;
   --teal:#2A9D8F; --amber:#E9C46A; --coral:#E76F51; --forest:#3A8F5C;
-  --bg:#F4F7FB;
-  --card:#FFFFFF; --card-2:#F3F6FA; --card-brd:transparent;
-  --ink:#101828; --ink-2:#344054; --muted:#5B6477; --line:#E4E9F0; --line-2:#D3DBE6;
+  --bg:#F2F4F7;
+  --card:#FFFFFF; --card-2:#F4F6F9; --card-brd:transparent;
+  --ink:#0B1324; --ink-2:#364152; --muted:#5D6677; --line:#E9EDF2; --line-2:#D5DBE3;
   --good:#17703F; --good-bg:#E3F4EA; --warn:#735A14; --warn-bg:#FDF1D6; --bad:#B42318; --bad-bg:#FDE7E4;
-  --fld:#FFFFFF; --fld-brd:#8B95A7; --chip:#E6ECF4; --chip-ink:#1F3A5F;
-  --sh-1:0 1px 2px rgba(16,24,40,.05); --sh-2:0 1px 2px rgba(16,24,40,.05),0 10px 24px -18px rgba(16,24,40,.35);
+  --fld:#FFFFFF; --fld-brd:#8B95A7; --chip:#E8EFFA; --chip-ink:#1C4E9C;
+  --seg-bg:#E7EBF0; --seg-on:#FFFFFF;
+  --sh-1:0 1px 2px rgba(16,24,40,.05); --sh-2:0 1px 2px rgba(16,24,40,.04),0 8px 22px -14px rgba(16,24,40,.2);
   --sh-3:0 10px 34px -12px rgba(16,24,40,.28);
-  --r-xs:8px; --r-sm:10px; --r:14px; --r-lg:18px; --r-full:999px;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --r-xs:8px; --r-sm:12px; --r:16px; --r-lg:20px; --r-full:999px;
+  --sans:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Roboto Mono",monospace;
   --tap:44px;
 }
 :root[data-theme="dark"]{
-  --brand:#5B8FC7; --on-brand:#0B1220;
+  --brand:#7AA7FF; --on-brand:#06112A;
+  --hero-1:#0F1F3D; --hero-2:#1D3F7A; --hero-bad-1:#4A1810; --hero-bad-2:#8A3322;
   --teal:#3FBFAE; --amber:#EBC46B; --coral:#F08163; --forest:#4FB075;
-  --bg:#0C1119;
-  --card:#151D29; --card-2:#1B2634; --card-brd:#222E3F;
-  --ink:#E9EEF6; --ink-2:#C2CCDA; --muted:#8B98AC; --line:#232F41; --line-2:#2E3D52;
+  --bg:#0A0E15;
+  --card:#131A25; --card-2:#1A2230; --card-brd:#1E2735;
+  --ink:#EEF2F8; --ink-2:#C4CDDA; --muted:#8D99AC; --line:#202A39; --line-2:#2C394C;
   --good:#5CCB8E; --good-bg:#16301F; --warn:#E3BE6B; --warn-bg:#332A12; --bad:#F98A7B; --bad-bg:#3A1B18;
-  --fld:#111927; --fld-brd:#56677F; --chip:#1D2836; --chip-ink:#C2CCDA;
+  --fld:#0F1520; --fld-brd:#56677F; --chip:#1B2740; --chip-ink:#BBD0F7;
+  --seg-bg:#0F1520; --seg-on:#2A3548;
   --sh-1:none; --sh-2:none; --sh-3:0 12px 30px -14px rgba(0,0,0,.7);
 }
 /* A theme picked in Settings has to reach the browser's own parts too — the
@@ -48,13 +53,15 @@
 :root[data-theme="light"]{color-scheme:light}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --brand:#5B8FC7; --on-brand:#0B1220;
+    --brand:#7AA7FF; --on-brand:#06112A;
+    --hero-1:#0F1F3D; --hero-2:#1D3F7A; --hero-bad-1:#4A1810; --hero-bad-2:#8A3322;
     --teal:#3FBFAE; --amber:#EBC46B; --coral:#F08163; --forest:#4FB075;
-    --bg:#0C1119;
-    --card:#151D29; --card-2:#1B2634; --card-brd:#222E3F;
-    --ink:#E9EEF6; --ink-2:#C2CCDA; --muted:#8B98AC; --line:#232F41; --line-2:#2E3D52;
+    --bg:#0A0E15;
+    --card:#131A25; --card-2:#1A2230; --card-brd:#1E2735;
+    --ink:#EEF2F8; --ink-2:#C4CDDA; --muted:#8D99AC; --line:#202A39; --line-2:#2C394C;
     --good:#5CCB8E; --good-bg:#16301F; --warn:#E3BE6B; --warn-bg:#332A12; --bad:#F98A7B; --bad-bg:#3A1B18;
-    --fld:#111927; --fld-brd:#56677F; --chip:#1D2836; --chip-ink:#C2CCDA;
+    --fld:#0F1520; --fld-brd:#56677F; --chip:#1B2740; --chip-ink:#BBD0F7;
+    --seg-bg:#0F1520; --seg-on:#2A3548;
     --sh-1:none; --sh-2:none; --sh-3:0 12px 30px -14px rgba(0,0,0,.7);
   }
 }
@@ -63,7 +70,7 @@
    Base
    =================================================================== */
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;background:var(--bg);scroll-padding:84px 0 90px}
+html{-webkit-text-size-adjust:100%;background:var(--bg);scroll-padding:84px 0 90px;overscroll-behavior-y:contain}
 body{margin:0;font:16px/1.45 var(--sans);color:var(--ink);background:var(--bg);
   padding-bottom:calc(78px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 body.notabs{padding-bottom:24px}
@@ -84,12 +91,12 @@ header{position:sticky;top:0;z-index:6;padding:calc(10px + env(safe-area-inset-t
   -webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid transparent;transition:border-color .2s}
 header.stuck{border-bottom-color:var(--line)}
 .hgrp{min-width:0;flex:1}
-h1{margin:0;font-size:23px;font-weight:800;letter-spacing:-.025em;color:var(--ink);
+h1{margin:0;font-size:27px;font-weight:700;letter-spacing:-.025em;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* held open when empty, so the page does not jump 14px between tabs with and without one */
 .sub{color:var(--muted);font-size:12.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:18px}
-.iconbtn{width:44px;height:44px;flex:0 0 44px;border:1px solid var(--line);border-radius:var(--r-full);
-  background:var(--card);color:var(--ink-2);display:grid;place-items:center;padding:0;cursor:pointer}
+.iconbtn{width:44px;height:44px;flex:0 0 44px;border:1px solid var(--card-brd);border-radius:var(--r-full);
+  background:var(--card);color:var(--ink-2);box-shadow:var(--sh-1);display:grid;place-items:center;padding:0;cursor:pointer}
 .iconbtn:active{transform:scale(.94)}
 .iconbtn.on{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .iconbtn svg{width:19px;height:19px}
@@ -104,10 +111,11 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
    =================================================================== */
 .card{background:var(--card);border:1px solid var(--card-brd);border-radius:var(--r-lg);
   padding:16px;margin:12px 0;box-shadow:var(--sh-2)}
-.card h2{margin:0 0 4px;font-size:16.5px;font-weight:800;color:var(--ink);letter-spacing:-.015em;
+.card h2{margin:0 0 4px;font-size:17px;font-weight:700;color:var(--ink);letter-spacing:-.015em;
   display:flex;align-items:center;gap:8px;justify-content:space-between;text-wrap:balance}
-.card h2 .hint{flex:0 0 auto;font-weight:600;font-size:12px;color:var(--muted);letter-spacing:0;text-align:right}
-.eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.card h2 .hint{flex:0 0 auto;font-weight:500;font-size:12.5px;color:var(--muted);letter-spacing:0;text-align:right}
+/* labels in sentence case, as a bank's app writes them, not shouted in capitals */
+.eyebrow{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px}
 .muted{color:var(--muted);font-size:13.5px}
 .dim{color:var(--muted)}
 .small{font-size:12px}
@@ -115,7 +123,7 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 .mono{font-family:var(--mono);font-size:13px}
 .neg{color:var(--bad)}.pos{color:var(--good)}
-.strong{font-weight:800;font-size:18px}
+.strong{font-weight:700;font-size:18px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 
 /* ===================================================================
@@ -127,8 +135,8 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
 .tile::after{content:"";position:absolute;inset:0;z-index:-1;
   background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,0) 62%)}
 /* two lines kept for the caption whether it needs them or not, so the figures in a row line up */
-.tile .cap{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;line-height:1.25;min-height:2.5em;text-wrap:balance}
-.tile .val{font-size:25px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;
+.tile .cap{font-size:12.5px;font-weight:600;line-height:1.25;min-height:2.5em;text-wrap:balance}
+.tile .val{font-size:25px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;
   line-height:1.1;margin:7px 0 3px;overflow-wrap:anywhere}
 .tile .tsub{font-size:12px;line-height:1.35;text-wrap:balance}
 .navy{background:var(--brand);color:var(--on-brand)}
@@ -141,13 +149,52 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
 .tile.plain::after{display:none}
 .tile.plain .cap,.tile.plain .tsub{color:var(--muted)}
 
+/* Home opens the way a bank's app does: the one figure looked at every day on
+   a card of its own, with the accounts it comes from listed under it, then the
+   other figures as a list of rows, each with its icon. */
+.tiles.home{grid-template-columns:1fr;gap:0}
+.tile.hero{background:linear-gradient(140deg,var(--hero-1),var(--hero-2));color:#fff;padding:18px 18px 6px;min-height:0;
+  border-radius:24px;border:1px solid rgba(255,255,255,.07);margin-bottom:12px;box-shadow:0 16px 32px -22px rgba(13,33,64,.75)}
+.tile.hero.coral{background:linear-gradient(140deg,var(--hero-bad-1),var(--hero-bad-2))}
+.tile.hero::after{background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.16),rgba(255,255,255,0) 58%)}
+.tile.hero .cap{font-size:13.5px;color:rgba(255,255,255,.8);min-height:0}
+.tile.hero .val{font-size:42px;letter-spacing:-.04em;margin:4px 0 2px}
+.tile.hero .tsub{font-size:13.5px;color:rgba(255,255,255,.85);padding-bottom:12px}
+.haccs{margin:4px -18px 0;border-top:1px solid rgba(255,255,255,.14)}
+.hacc{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;width:100%;border:0;background:none;
+  color:inherit;font:inherit;text-align:left;padding:11px 18px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hacc+.hacc{border-top:1px solid rgba(255,255,255,.1)}
+.hacc:active{background:rgba(255,255,255,.07)}
+.hacc .ico{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center}
+.hacc .ico svg,.tile .ico svg{width:20px;height:20px}
+.hacc .hl{min-width:0}
+.hacc .hl b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hacc .hl small{display:block;font-size:12px;color:rgba(255,255,255,.75);margin-top:1px}
+.hacc .hv{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tiles.home .tile.plain{display:grid;grid-template-columns:40px 1fr auto;grid-template-areas:"ico cap val" "ico sub val";
+  column-gap:12px;row-gap:1px;align-items:center;min-height:0;padding:13px 16px;border-radius:0;box-shadow:none;
+  border:0;border-top:1px solid var(--line)}
+.tiles.home .tile.plain>div:not(.cap){display:contents}
+.tiles.home .hero+.tile.plain{border-top:0;border-radius:var(--r-lg) var(--r-lg) 0 0}
+.tiles.home .tile.plain:last-child{border-radius:0 0 var(--r-lg) var(--r-lg)}
+.tiles.home .tile.plain .ico{grid-area:ico;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
+  background:var(--chip);color:var(--chip-ink)}
+.tiles.home .tile.plain:nth-child(2) .ico{background:var(--good-bg);color:var(--good)}
+.tiles.home .tile.plain:nth-child(4) .ico{background:var(--warn-bg);color:var(--warn)}
+.tiles.home .tile.plain .cap{grid-area:cap;font-size:15px;color:var(--ink);min-height:0;line-height:1.3}
+.tiles.home .tile.plain .tsub{grid-area:sub;font-size:12.5px}
+.tiles.home .tile.plain .val{grid-area:val;font-size:17px;margin:0;text-align:right;letter-spacing:-.01em}
+/* pence a size down beside the pounds */
+small.p{font-size:.6em;font-weight:inherit;letter-spacing:-.01em}
+.hacc .hv small.p{font-size:.8em}
+
 /* ===================================================================
    Rows / lists
    =================================================================== */
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .row .l{min-width:0;flex:1}
-.row .l b{display:block;overflow-wrap:anywhere;font-weight:700}
+.row .l b{display:block;overflow-wrap:anywhere;font-weight:600}
 .row .l small,.meta{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:1px}
 /* when small print does wrap, never leave one word stranded on the last line */
 .row .l small,.meta,.note,.muted,.banner,.attnrow span{text-wrap:pretty}
@@ -159,11 +206,11 @@ main{padding:2px 12px 20px;max-width:760px;margin:0 auto}
    =================================================================== */
 input,select,textarea,button{font:inherit;color:var(--ink)}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
-.field label{font-size:11.5px;color:var(--muted);font-weight:700;letter-spacing:.01em}
+.field label{font-size:12.5px;color:var(--muted);font-weight:600}
 .field input,.field select,.field textarea{border:1px solid var(--fld-brd);border-radius:var(--r-sm);
   padding:11px 12px;background:var(--fld);width:100%;min-width:0;min-height:var(--tap)}
 /* a select or a date picker comes out a couple of pixels taller than a text box; pin them all to one height */
-.field input:not([type=checkbox]),.field select{height:46px;padding-top:0;padding-bottom:0}
+.field input:not([type=checkbox]),.field select{height:48px;padding-top:0;padding-bottom:0}
 /* "January 2027" and the calendar icon need the room at phone width */
 .field input[type=month],.field input[type=date]{padding-left:9px;padding-right:7px}
 .field textarea{min-height:0}
@@ -197,12 +244,12 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .switch input:focus-visible+.track{outline:2px solid var(--teal);outline-offset:2px}
 
 /* Segmented control — the "optional button" for weekend/bank-holiday shifting */
-.seg{display:flex;background:var(--card-2);border-radius:var(--r-sm);padding:3px;gap:3px;
-  border:1px solid var(--line)}
-.seg button{flex:1;border:0;background:none;color:var(--muted);font-size:12.5px;font-weight:700;line-height:1.2;
-  padding:8px 6px;border-radius:calc(var(--r-sm) - 2px);cursor:pointer;min-height:40px;min-width:0;
-  transition:background .15s,color .15s}
-.seg button[aria-pressed="true"]{background:var(--brand);color:var(--on-brand)}
+.seg{display:flex;background:var(--seg-bg);border-radius:var(--r-full);padding:4px;gap:2px}
+.seg button{flex:1;border:0;background:none;color:var(--muted);font-size:13px;font-weight:600;line-height:1.2;
+  padding:8px 6px;border-radius:var(--r-full);cursor:pointer;min-height:38px;min-width:0;
+  transition:background .15s,color .15s,box-shadow .15s}
+.seg button[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);
+  box-shadow:0 1px 3px rgba(16,24,40,.14),0 1px 1px rgba(16,24,40,.06)}
 .subnav{margin:12px 0 0}
 /* Home's "needs a look" rows: each one is a link into the section that deals with it */
 .attnrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);
@@ -211,7 +258,7 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .attnrow span{flex:1}
 .attnrow i{font-style:normal;color:var(--muted);font-size:22px;line-height:1}
 .attnrow.bad{color:var(--bad)}
-.attnmore{border:0;background:none;color:var(--brand);font:inherit;font-size:13px;font-weight:700;padding:10px 0 0;
+.attnmore{border:0;background:none;color:var(--brand);font:inherit;font-size:13px;font-weight:600;padding:10px 0 0;
   cursor:pointer;min-height:var(--tap)}
 
 /* Stepper */
@@ -220,7 +267,7 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
   overflow:hidden;background:var(--fld)}
 .step button{flex:0 0 46px;border:0;background:var(--card-2);font-size:22px;color:var(--brand);font-weight:700;cursor:pointer}
 .step button:active{background:var(--line)}
-.step input{flex:1;border:0;text-align:center;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;
+.step input{flex:1;border:0;text-align:center;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;
   width:100%;min-width:0;padding:11px 0;background:var(--fld);-moz-appearance:textfield}
 .step input::-webkit-inner-spin-button,.step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 /* an amount typed into a dialog: a keypad, and no spinner arrows to fat-finger */
@@ -228,23 +275,23 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .amtin::-webkit-inner-spin-button,.amtin::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 
 /* Buttons */
-.btn{border:0;background:var(--brand);color:var(--on-brand);font-weight:700;padding:11px 16px;
-  border-radius:var(--r-sm);font-size:14px;cursor:pointer;min-height:var(--tap);display:inline-flex;
+.btn{border:0;background:var(--brand);color:var(--on-brand);font-weight:600;padding:11px 18px;
+  border-radius:var(--r-full);font-size:14px;cursor:pointer;min-height:var(--tap);display:inline-flex;
   align-items:center;justify-content:center;gap:7px}
 .btn:active{transform:scale(.98)}
 .btn.ghost{background:var(--chip);color:var(--chip-ink)}
 .btn.teal{background:var(--teal);color:#06231F}
 .btn.danger{background:var(--bad-bg);color:var(--bad)}
-.btn.sm{padding:8px 12px;font-size:13px;min-height:40px}
+.btn.sm{padding:8px 14px;font-size:13px;min-height:40px}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .del{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;padding:6px 10px;cursor:pointer;
   min-height:var(--tap);min-width:var(--tap)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
 .chip{border:0;padding:9px 13px;border-radius:var(--r-full);background:var(--chip);color:var(--chip-ink);
-  font-size:13px;font-weight:700;cursor:pointer;min-height:40px}
+  font-size:13px;font-weight:600;cursor:pointer;min-height:40px}
 .chip.on{background:var(--brand);color:var(--on-brand)}
 /* one width for every status, so the job names line up whichever one a row is on */
-.status{border:0;padding:7px 12px;border-radius:var(--r-full);font-size:12px;font-weight:800;min-width:102px;
+.status{border:0;padding:7px 12px;border-radius:var(--r-full);font-size:12px;font-weight:700;min-width:102px;
   background:var(--chip);color:var(--chip-ink);white-space:nowrap;cursor:pointer;min-height:40px}
 .status.Done{background:var(--good-bg);color:var(--good)}
 .status.Inprogress{background:var(--warn-bg);color:var(--warn)}
@@ -253,12 +300,13 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
    Pay
    =================================================================== */
 .payhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-.payhead .big{font-size:24px;font-weight:800;color:var(--ink);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.payhead .mono{font-family:inherit;font-size:13px;font-variant-numeric:tabular-nums}
+.payhead .big{font-size:24px;font-weight:700;color:var(--ink);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .results{margin-top:6px}
 .results .r{display:flex;justify-content:space-between;gap:12px;padding:7px 0;
   border-bottom:1px dashed var(--line);font-size:14px}
 .results .r span:first-child{color:var(--ink-2)}
-.results .r.total{border:0;border-top:2px solid var(--brand);margin-top:5px;padding-top:11px;font-size:18px;font-weight:800}
+.results .r.total{border:0;border-top:1px solid var(--line-2);margin-top:5px;padding-top:11px;font-size:18px;font-weight:700}
 .results .r.extra{background:var(--good-bg);color:var(--good);margin:8px -16px -16px;padding:12px 16px;border:0;
   border-radius:0 0 var(--r-lg) var(--r-lg);font-weight:700}
 /* a note under a figure sits on its own line and lines up with it, rather than
@@ -266,17 +314,19 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .results .r > span:last-child{text-align:right;flex:none}   /* the label wraps; a figure never breaks after its minus sign */
 .results .r small{display:block;font-weight:600;font-size:12px;margin-top:2px;color:var(--muted)}
 .results .r.extra small{color:inherit}
-.tag{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.1em;padding:3px 7px;
-  border-radius:var(--r-xs);background:var(--teal);color:#06231F;vertical-align:middle;margin-left:7px}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.08em;padding:3px 8px;
+  border-radius:var(--r-full);background:var(--teal);color:#06231F;vertical-align:middle;margin-left:7px}
 
-.board .brow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;
+/* the date column a set width, since the dates are no longer in a fixed-width
+   font: "26 Nov" and "24 Dec" come out different widths, and every row is a grid of its own */
+.board .brow{display:grid;grid-template-columns:6.4em 1fr auto;gap:10px;align-items:center;padding:11px 0;
   border-bottom:1px solid var(--line);cursor:pointer;text-align:left;width:100%;border-left:0;border-right:0;
   border-top:0;background:none;color:inherit;font:inherit}
 .board .brow .bl,.board .brow .d,.board .brow .pr,.board .brow .h,.board .brow .n,.board .brow .muted{display:block}
-.board .brow .d{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
-.board .brow .pr{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;margin-top:2px}
+.board .brow .d{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.board .brow .pr{font-size:12px;color:var(--muted);white-space:nowrap;margin-top:2px;font-variant-numeric:tabular-nums}
 .board .brow .h{font-size:12.5px;color:var(--ink-2)}
-.board .brow .n{font-variant-numeric:tabular-nums;font-weight:700;text-align:right;white-space:nowrap}
+.board .brow .n{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;white-space:nowrap}
 .board .brow.past .d,.board .brow.past .n{color:var(--muted);font-weight:600}
 /* The highlight bleeds past the card's padding. The width has to grow with the
    negative margins, or the row just slides left and its columns stop lining up
@@ -287,7 +337,7 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
    hours into two lines, so the one highlighted row reads unlike all the others */
 .board .brow .tag{margin:5px 0 0}
 .yearhdr{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;border:0;
-  background:none;padding:16px 0 9px;border-bottom:2px solid var(--line);font-weight:800;font-size:15px;
+  background:none;padding:16px 0 9px;border-bottom:1px solid var(--line-2);font-weight:700;font-size:15px;
   color:var(--ink);text-align:left;cursor:pointer}
 .yearhdr .ym{display:flex;align-items:center;gap:10px;font-weight:600;font-size:12px;color:var(--muted)}
 .yearhdr i{font-style:normal;font-weight:800;font-size:17px;line-height:1;color:var(--chip-ink);width:26px;
@@ -300,29 +350,31 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .flowhero{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:2px 0 10px}
 /* the long line under the figure wraps inside its own column instead of pushing "a day" onto a line of its own */
 .flowhero>div:first-child{flex:1 1 0;min-width:0}
-.flowhero .amt{font-size:34px;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1}
+.flowhero .amt{font-size:40px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
 .flowhero .amt.neg{color:var(--bad)}
 .flowhero .per{text-align:right;font-size:13px;color:var(--muted)}
 .flowhero .per b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
 .sparkwrap{margin:12px 0 4px}
 .spark{display:block;width:100%;height:66px;overflow:hidden}
 .ledger{margin-top:6px}
-.lrow{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:9px 0;
+.lrow{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;padding:10px 0;
   border-bottom:1px solid var(--line)}
 .lrow:last-child{border-bottom:0}
-.lrow .ld{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--ink-2);text-align:center;
-  background:var(--card-2);border-radius:var(--r-xs);padding:5px 2px;line-height:1.15}
-.lrow .ld span{display:block;font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+/* the day as a little calendar leaf, where a bank's app puts the payee's icon */
+.lrow .ld{font-size:16px;font-weight:700;color:var(--ink);text-align:center;font-variant-numeric:tabular-nums;
+  background:var(--card-2);border-radius:var(--r-sm);height:44px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;line-height:1.05}
+.lrow .ld span{display:block;font-size:10px;font-weight:600;color:var(--muted);margin-bottom:1px}
 .lrow.pay .ld{background:var(--good-bg);color:var(--good)}
 .lrow.pay .ld span{color:var(--good)}
 .lrow .ln{min-width:0}
-.lrow .ln b{display:block;font-size:14px;font-weight:700;overflow-wrap:anywhere}
-.lrow .ln small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
-.lrow .lv{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.lrow .ln b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.lrow .ln small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.lrow .lv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .lrow .lv small{display:block;font-weight:600;color:var(--muted);font-size:11.5px}
 .lrow .lv small.neg{color:var(--bad)}
 /* the list of payments still to come has a tick down its right edge, for one that has left already */
-.ledger.ticks .lrow{grid-template-columns:52px 1fr auto 30px;column-gap:8px}
+.ledger.ticks .lrow{grid-template-columns:44px 1fr auto 30px;column-gap:10px}
 /* a 30px ring, so the name beside it keeps its room, with the area that takes a tap reaching 8px past it all round */
 .paid{width:30px;height:30px;border-radius:50%;border:2px solid var(--line-2);background:none;color:transparent;position:relative;
   font-size:15px;font-weight:800;line-height:1;cursor:pointer;padding:0;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
@@ -333,8 +385,8 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .paid:focus-visible{outline:2px solid var(--focus,var(--good));outline-offset:2px}
 /* gone, so quieter — by colour rather than fading the whole row past readable */
 .lrow.gone .ln b{color:var(--ink-2);font-weight:600}.lrow.gone .lv{color:var(--muted);font-weight:600}
-.moved{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
-  padding:2px 6px;border-radius:var(--r-xs);background:var(--warn-bg);color:var(--warn);margin-left:6px;vertical-align:1px}
+.moved{display:inline-block;font-size:11px;font-weight:600;
+  padding:1px 8px;border-radius:var(--r-full);background:var(--warn-bg);color:var(--warn);margin-left:6px;vertical-align:1px}
 .moved.today{background:var(--good-bg);color:var(--good)}
 .perrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:11px 0;border-bottom:1px solid var(--line);align-items:center}
 .perrow:last-child,.perrow:not(:has(~ .perrow)){border-bottom:0}
@@ -368,11 +420,11 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .psm .box.on{background:var(--good);border-color:var(--good);color:var(--card)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat{background:var(--card-2);border-radius:var(--r);padding:12px 8px;text-align:center}
-.stat b{display:block;font-size:23px;font-weight:800;color:var(--ink);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.stat span{display:block;line-height:1.3;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.stat b{display:block;font-size:23px;font-weight:700;color:var(--ink);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.stat span{display:block;line-height:1.3;font-size:12px;color:var(--muted);font-weight:600;margin-top:2px}
 .table{width:100%;border-collapse:collapse;font-size:13px}
-.table th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:right;
-  padding:7px 5px;border-bottom:1px solid var(--line);font-weight:800}
+.table th{font-size:12px;color:var(--muted);text-align:right;
+  padding:7px 5px;border-bottom:1px solid var(--line);font-weight:600}
 .table td{padding:9px 5px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
 .table th:first-child,.table td:first-child{text-align:left}
 .table tr:last-child td{border-bottom:0}
@@ -383,9 +435,9 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .erow{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:12px 0;border-bottom:1px solid var(--line);align-items:end}
 .erow:not(:has(~ .erow)){border-bottom:0}
-.yearhead{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin:16px 0 2px}
+.yearhead{font-size:13px;font-weight:600;color:var(--muted);margin:16px 0 2px}
 details{border-top:1px solid var(--line);margin-top:12px;padding-top:2px}
-details summary{cursor:pointer;font-weight:800;color:var(--ink);padding:12px 0 8px;list-style:none;
+details summary{cursor:pointer;font-weight:600;color:var(--ink);padding:12px 0 8px;list-style:none;
   display:flex;justify-content:space-between;gap:10px;font-size:14.5px}
 details summary::-webkit-details-marker{display:none}
 details summary::after{content:"+";content:"+" / "";color:var(--muted);font-size:18px;line-height:1}
@@ -417,8 +469,8 @@ canvas{display:block}
 
 /* Wi-Fi check */
 .wlive{margin-top:14px}
-.wphase{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
-.wbig{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:4px 0 10px;color:var(--ink)}
+.wphase{font-size:13px;font-weight:600;color:var(--muted)}
+.wbig{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.1;margin:4px 0 10px;color:var(--ink)}
 .wbig small,.tile .val small{font-size:14px;font-weight:700;letter-spacing:0;opacity:.75}
 .wlive .meta{margin-top:8px}
 .wroom .l .bar{margin-top:7px}
@@ -449,15 +501,15 @@ canvas{display:block}
    =================================================================== */
 .tabsin{display:flex;justify-content:center;gap:2px;width:100%}
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:2px;
-  background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(16px) saturate(1.5);
+  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(16px) saturate(1.5);
   -webkit-backdrop-filter:blur(16px) saturate(1.5);border-top:1px solid var(--line);
   padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
-.tabs button{flex:1;max-width:140px;border:0;background:none;font-size:10.5px;font-weight:700;color:var(--muted);
+.tabs button{flex:1;max-width:140px;border:0;background:none;font-size:11px;font-weight:600;color:var(--muted);
   padding:6px 0 3px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
   border-radius:var(--r-sm)}
 .tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round}
-.tabs button.on{color:var(--brand);background:color-mix(in srgb,var(--brand) 13%,transparent)}
+.tabs button.on{color:var(--brand)}
 .tabs button.on svg{stroke-width:2.2}
 
 /* ===================================================================
@@ -476,9 +528,19 @@ canvas{display:block}
 dialog{border:0;padding:0;background:transparent;max-width:min(420px,92vw);width:100%;color:var(--ink)}
 dialog::backdrop{background:rgba(8,12,20,.55);backdrop-filter:blur(3px)}
 .dlg{background:var(--card);border:1px solid var(--card-brd);border-radius:var(--r-lg);padding:20px;box-shadow:var(--sh-3)}
-.dlg h3{margin:0 0 6px;font-size:17px;font-weight:800;letter-spacing:-.015em}
+.dlg h3{margin:0 0 6px;font-size:18px;font-weight:700;letter-spacing:-.015em}
 .dlg p{margin:0 0 14px;color:var(--muted);font-size:13.5px;line-height:1.5}
 .dlg .btnrow{justify-content:flex-end;margin-top:16px}
+.dlg{border-radius:24px}
+/* On a phone a question with nothing to type comes up from the bottom, as a
+   bank's app asks "are you sure"; one with a box stays in the middle, where
+   the keyboard can't cover it. */
+@media (max-width:599px){
+  dialog:has(.dlg.sheet){max-width:100%;margin:auto 0 0}
+  .dlg.sheet{border-radius:24px 24px 0 0;border-bottom:0;padding:10px 20px calc(18px + env(safe-area-inset-bottom))}
+  .dlg.sheet::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--line-2);margin:0 auto 16px}
+  .dlg.sheet .btnrow .btn{flex:1 1 0;min-height:48px}
+}
 
 .lockwrap{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px}
 /* a class selector beats the UA's [hidden]{display:none}, so say it explicitly */
@@ -486,7 +548,7 @@ dialog::backdrop{background:rgba(8,12,20,.55);backdrop-filter:blur(3px)}
 .lockcard{width:100%;max-width:320px;text-align:center;display:flex;flex-direction:column;gap:12px}
 .lockmark{width:64px;height:64px;margin:0 auto 4px;border-radius:20px;background:var(--brand);color:var(--on-brand);
   display:grid;place-items:center;font-size:30px;font-weight:800;letter-spacing:-.03em}
-.lockcard h2{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}
+.lockcard h2{margin:0;font-size:21px;font-weight:700;letter-spacing:-.02em}
 .lockcard p{margin:0}
 .lockcard input{border:1px solid var(--fld-brd);border-radius:var(--r-sm);padding:14px;background:var(--fld);
   width:100%;text-align:center;font-size:24px;letter-spacing:.35em;font-variant-numeric:tabular-nums;min-height:56px}
@@ -501,8 +563,63 @@ body.locked header,body.locked main,body.locked .tabs{display:none}
 @media (prefers-reduced-motion:no-preference){
   main{animation:fade .2s ease-out}
   @keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  dialog[open] .dlg.sheet{animation:sheet .26s cubic-bezier(.2,.8,.2,1)}
+  @keyframes sheet{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Bank feeds: where a figure came from, under its box, and the one tap to read it again */
+.feedline{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.45}
+.feedline span{text-wrap:pretty}
+.feedline.bad{color:var(--bad)}
+.linkbtn{border:0;background:none;padding:6px 0 6px 6px;margin:-6px 0;min-height:var(--tap);color:var(--chip-ink);font:inherit;font-weight:700;
+  text-decoration:underline;text-underline-offset:2px;cursor:pointer;flex:none}
+.linkbtn:disabled{opacity:.5;cursor:default}
+a.btn{text-decoration:none}
+.btn:disabled{opacity:.6;cursor:default}
+.note ol.steps{margin:8px 0 8px;padding-left:1.3em}
+.note ol.steps li{margin:4px 0}
+.note a{color:var(--chip-ink);font-weight:700}
+/* each link a block of its own, ruled off from the next */
+.feedslot{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.feedslot:last-of-type{border-bottom:0}
+.feedslot .row{border-bottom:0}
+/* each linked account with its icon, as a bank's app lists them */
+.feedrow .ico{flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--chip-ink)}
+.feedrow .ico svg{width:20px;height:20px}
+.feedslot .btnrow{margin-top:8px}
+#feeds details .feedslot{border-bottom:0;padding-bottom:0}
+
+/* ---------- a figure that is one tap from where it comes from ---------- */
+.tile.tap{font:inherit;text-align:left;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent;margin:0}
+.tile.tap:active{background:var(--card-2)}
+.tiles.home .tile.plain.tap{grid-template-columns:40px 1fr auto 12px;grid-template-areas:"ico cap val chev" "ico sub val chev"}
+.tile .chev{font-style:normal;font-size:20px;line-height:1;color:var(--muted);opacity:.8}
+.tiles.home .tile.plain .chev{grid-area:chev;align-self:center;justify-self:end}
+.tiletap{display:block;position:relative;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0;margin:0;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:12px}
+.tiletap:active{opacity:.85}
+.tiletap .chev{position:absolute;right:0;top:-2px;color:rgba(255,255,255,.8);font-size:24px;opacity:1}
+.tile.hero .tiletap .cap{padding-right:24px}
+/* a figure the bank keeps up to date: shown, with Edit for when it is wrong */
+.readrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:var(--r);background:var(--card-2)}
+.readrow .l>small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
+.readrow .l b{display:block;font-size:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.readrow .l b small.p{font-size:.72em}
+.readrow .linkbtn{margin:0;padding:6px 0 6px 10px}
+/* the More screen's glance: each figure the way into its section */
+.glance .stat{border:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;width:100%}
+.glance .stat:active{background:var(--line)}
+/* pull to refresh */
+.ptr{position:fixed;z-index:7;left:50%;top:calc(env(safe-area-inset-top) + 62px);width:38px;height:38px;margin-left:-19px;border-radius:50%;
+  background:var(--card);color:var(--brand);box-shadow:var(--sh-2);display:grid;place-items:center;pointer-events:none;
+  transform:translateY(calc(var(--pull,0) * 46px - 30px)) rotate(calc(var(--pull,0) * 300deg));opacity:min(1,calc(var(--pull,0) * 1.4))}
+.ptr[hidden]{display:none}
+.ptr svg{width:20px;height:20px}
+.ptr.ready{color:var(--good)}
+.ptr.spin{opacity:1;transform:translateY(16px);animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:translateY(16px) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ptr.spin{animation:none}}
 </style>
 </head>
 <body>
@@ -513,6 +630,7 @@ body.locked header,body.locked main,body.locked .tabs{display:none}
   <button class="iconbtn" data-act="tab" data-tab="settings" id="settingsBtn" aria-label="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19.3 14.9a1.6 1.6 0 0 0 .3 1.7l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.6 1.6 0 0 0-1.7-.3 1.6 1.6 0 0 0-1 1.4v.2a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1-1.4 1.6 1.6 0 0 0-1.7.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.6 1.6 0 0 0 .3-1.7 1.6 1.6 0 0 0-1.4-1h-.2a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.4-1 1.6 1.6 0 0 0-.3-1.7l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.6 1.6 0 0 0 1.7.3h.1a1.6 1.6 0 0 0 1-1.4v-.2a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 1 1.4 1.6 1.6 0 0 0 1.7-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.6 1.6 0 0 0-.3 1.7v.1a1.6 1.6 0 0 0 1.4 1h.2a1.9 1.9 0 1 1 0 3.8h-.1a1.6 1.6 0 0 0-1.4 1Z"/></svg></button>
 </header>
+<div class="ptr" id="ptr" aria-hidden="true" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg></div>
 <main id="view"></main>
 <nav class="tabs" aria-label="Sections"><div class="tabsin" id="tabs" role="tablist"></div></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -525,6 +643,7 @@ body.locked header,body.locked main,body.locked .tabs{display:none}
     <input type="password" inputmode="numeric" autocomplete="current-password" id="pinIn"
       aria-label="PIN" placeholder="••••••">
     <button class="btn" type="submit" id="lockGo">Unlock</button>
+    <button type="button" class="btn ghost" id="bioGo" hidden>Unlock with Face ID</button>
     <div class="lockerr" id="lockErr" role="alert"></div>
     <button type="button" class="locklink" data-act="forgotPin">Forgotten your PIN?</button>
   </form>
@@ -1632,10 +1751,186 @@ const C = (() => {
     const last = dated.length ? dated[dated.length - 1] : null;
     return { thisYear: byYear[y] || 0, lastYear: byYear[y - 1] || 0, byYear, last, daysSince: last ? daysBetween(last.date, tod) : null, total: (games || []).length };
   }
+  /* ---------- bank feeds ----------
+     A bank answers "what is the balance" with several figures, each a type
+     from the ISO 20022 list: booked (what has cleared), available (what can be
+     spent, which some banks work out with the overdraft in it), expected
+     (booked plus what is still pending). These pick the one this app means.
+     The relay hands them over as { type, amount, currency }, with the amount
+     as text, the way Enable Banking gives it. */
+  // spendable now, best first: expected has the pending card payments in it and never an overdraft
+  const FEED_AVAIL = ['XPCD', 'ITAV', 'CLAV', 'OPAV', 'FWAV'];
+  const FEED_BOOKED = ['ITBD', 'CLBD', 'OPBD', 'PRCD', 'VALU'];
+  // a card's balance is what is owed on it; "available" on a card is the credit left, which is not
+  const FEED_OWED = ['XPCD', 'ITBD', 'CLBD', 'OPBD', 'PRCD', 'VALU', 'OTHR', 'INFO'];
+  function feedFigures(balances) {
+    const rows = (Array.isArray(balances) ? balances : []).filter(b => b && typeof b === 'object')
+      .map(b => ({ type: String(b.type || 'OTHR').toUpperCase(), amount: parseFloat(b.amount), currency: b.currency || null }))
+      .filter(b => isFinite(b.amount));
+    // an account that reports in two currencies: the pounds are the ones that pay the bills
+    const gbp = rows.filter(b => b.currency === 'GBP');
+    return gbp.length ? gbp : rows;
+  }
+  const firstOf = (rows, order) => { for (const t of order) { const b = rows.find(x => x.type === t); if (b) return b; } return null; };
+  /* The current account. The overdraft is a setting of its own here and is
+     added as room to spend, so a bank's available figure with the overdraft
+     already in it would count it twice. That figure gives itself away by being
+     more than the booked one — pending items only ever take an available
+     balance down. Then the limit comes off it, which keeps the pending
+     payments counted: the account's own limit, or else the overdraft set in
+     the app, which the caller passes in its place. If neither fits, the
+     booked figure is used. */
+  function feedBalance(balances, limit) {
+    const rows = feedFigures(balances);
+    if (!rows.length) return null;
+    const avail = firstOf(rows, FEED_AVAIL), booked = firstOf(rows, FEED_BOOKED);
+    if (avail && booked && avail.amount > booked.amount + 1) {
+      const lim = Math.abs(num(limit));
+      if (lim && avail.amount - lim <= booked.amount + 1) return { amount: r2(avail.amount - lim), type: avail.type, how: 'less overdraft' };
+      return { amount: r2(booked.amount), type: booked.type, how: 'booked' };
+    }
+    const b = avail || booked || rows[0];
+    return { amount: r2(b.amount), type: b.type, how: avail ? 'available' : booked ? 'booked' : 'other' };
+  }
+  /* A credit card: what is owed. Banks write a card's balance with either
+     sign, so it is taken as a size. A card that shows only the credit left is
+     worked out from its limit. */
+  function feedOwed(balances, limit) {
+    const rows = feedFigures(balances);
+    const b = firstOf(rows, FEED_OWED);
+    if (b) return { amount: r2(Math.abs(b.amount)), type: b.type, how: 'balance' };
+    const av = firstOf(rows, FEED_AVAIL), lim = Math.abs(num(limit));
+    if (av && lim) return { amount: r2(Math.max(0, lim - av.amount)), type: av.type, how: 'limit less available' };
+    return null;
+  }
+  /* Which of a link's accounts to read when nothing has been chosen: the
+     current account for the bank, the card for a card. */
+  function feedAccount(accounts, kind) {
+    const list = (Array.isArray(accounts) ? accounts : []).filter(a => a && a.uid);
+    const want = kind === 'card' ? 'CARD' : 'CACC';
+    return list.find(a => a.type === want) || list.find(a => a.type !== 'SVGS' && a.type !== 'LOAN') || list[0] || null;
+  }
+  /* A card figure typed by hand, or cleared with Pay now, while the card is
+     linked: the card company takes a day or two to show a payment, and until
+     then its figure would put back what has just been paid. So the typed one
+     stands until the card's own figure comes down below what it showed at the
+     time — the payment has landed — or for FEED_HOLD_DAYS. */
+  const FEED_HOLD_DAYS = 5;
+  function feedHeld(hold, figure, tod) {
+    if (!hold || !isDate(hold.on) || hold.was === null || hold.was === undefined || !isFinite(+hold.was)) return false;
+    if (daysBetween(hold.on, tod || today()) >= FEED_HOLD_DAYS) return false;
+    return !(r2(num(figure)) < r2(+hold.was));
+  }
+  /* The bank's side of Pay now. Until the payment leaves the account, each
+     reading from the bank still has the money in it, so the card's amount stays
+     off on top of the reading. It has gone once a reading is that much below
+     the last one before Pay now (to within £1); and after FEED_HOLD_DAYS it is
+     let go either way, the same as the card's side. True while still waiting. */
+  function feedPaying(hold, figure, tod) {
+    if (!hold || !isDate(hold.on) || !(num(hold.amt) > 0)) return false;
+    if (daysBetween(hold.on, tod || today()) >= FEED_HOLD_DAYS) return false;
+    if (hold.was === null || hold.was === undefined || !isFinite(+hold.was)) return true;
+    return r2(num(figure)) > r2(+hold.was - num(hold.amt)) + 1;
+  }
+  /* Days until a link ends: negative once it has. Null when the bank did not say. */
+  function feedEnds(until, tod) {
+    if (typeof until !== 'string' || !isDate(until.slice(0, 10))) return null;
+    return daysBetween(tod || today(), until.slice(0, 10));
+  }
+  /* ---------- payments read from the bank ----------
+     The relay hands each payment out over as { id, date, amount, name,
+     pending }: amount is what left, as a size. These tie them to the bills,
+     so a bill that has gone ticks itself off, and add up the rest by where
+     the money went. */
+  // words that say nothing about who was paid
+  const TXN_STOP = ['ltd', 'limited', 'plc', 'the', 'and', 'for', 'from', 'payment', 'payments', 'direct', 'debit', 'card', 'bill', 'bills',
+    'ref', 'com', 'www', 'online', 'purchase', 'transfer', 'monthly', 'month', 'account', 'standing', 'order', 'visa', 'contactless', 'pos'];
+  const txnWords = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w) && !TXN_STOP.includes(w));
+  /* Who a payment went to, as a few letters that stay the same from month to
+     month: the payee's part of the description, without its reference numbers. */
+  const txnPayee = s => String(s || '').split(' · ')[0].toLowerCase().replace(/[^a-z]+/g, ' ').trim().slice(0, 24);
+  const txnKey = t => t.id ? 'i:' + t.id : `${t.date}|${r2(num(t.amount))}|${String(t.name || '').slice(0, 40)}`;
+  const FEED_EARLY_DAYS = 7;          // how long before the day it is expected a payment can be taken to be that bill
+  const FEED_LATE_DAYS = 4;           // and after it, for one that has been and gone
+  /* Which bills the payments read from the bank are. events are the bill
+     payments around today (C.billEvents from a fortnight back to a week on);
+     txns the payments out. A payment counts as a bill when it went to the name
+     on the bill (or the payee it went to last time) for about the amount, or
+     for exactly the amount: to the penny, or £100 or more, since a whole few
+     pounds spent somewhere else on the same week is too easily the same.
+     Payments for bills that have been already claim theirs first, so last
+     month's never ticks off this month's. Only a bill still to come is ticked
+     — one dated today or before is counted as gone already — and not one
+     ticked off before and taken back (refused, as "id|month"). Pending
+     payments count only if pendingOK: a booked balance has not got them in it.
+     Back come the ticks, the payees learnt, and the keys of every payment that
+     was a bill, which are not day-to-day spending. */
+  function feedMatchBills(events, txns, tod, opt) {
+    opt = opt || {};
+    tod = tod || today();
+    const refused = opt.refused || [], payees = Object.assign({}, opt.payees || {});
+    const list = (Array.isArray(txns) ? txns : []).filter(t => t && isDate(t.date) && num(t.amount) > 0 && (opt.pendingOK || !t.pending))
+      .map(t => ({ t, key: txnKey(t), payee: txnPayee(t.name) }));
+    const used = new Set(opt.used || []), bills = {}, ticks = [];
+    const evs = (Array.isArray(events) ? events : []).filter(e => e && e.id && isDate(e.date) && num(e.amount) > 0);
+    const past = evs.filter(e => e.early || e.date <= tod).sort((a, b) => a.date.localeCompare(b.date));
+    const coming = evs.filter(e => !e.early && e.date > tod && !refused.includes(e.id + '|' + e.mk)).sort((a, b) => a.date.localeCompare(b.date));
+    const pick = (e, from, to) => {
+      const words = txnWords(e.name), amt = r2(num(e.amount)), learnt = payees[e.id];
+      let best = null;
+      list.forEach(c => {
+        if (used.has(c.key) || c.t.date < from || c.t.date > to) return;
+        const diff = Math.abs(r2(num(c.t.amount)) - amt);
+        const named = (!!learnt && c.payee === learnt) || txnWords(c.t.name).some(x => words.some(w => x === w || (w.length >= 4 && x.length >= 4 && (x.startsWith(w) || w.startsWith(x)))));
+        const exact = diff < 0.005;
+        if (!(named && diff <= Math.max(1, amt * 0.1)) && !(exact && (Math.round(amt * 100) % 100 !== 0 || amt >= 100))) return;
+        const score = (named ? 2 : 0) + (exact ? 1 : 0), gap = Math.abs(daysBetween(e.due || e.date, c.t.date));
+        if (!best || score > best.score || (score === best.score && gap < best.gap)) best = { c, score, gap };
+      });
+      if (!best) return null;
+      used.add(best.c.key); bills[best.c.key] = e.name;
+      if (best.c.payee) payees[e.id] = best.c.payee;
+      return best.c;
+    };
+    past.forEach(e => { const d = e.due || e.date; pick(e, addDays(d, -FEED_EARLY_DAYS), addDays(d, FEED_LATE_DAYS)); });
+    coming.forEach(e => {
+      const c = pick(e, addDays(e.date, -FEED_EARLY_DAYS), tod);
+      if (c) ticks.push({ id: e.id, mk: e.mk, name: e.name, amount: e.amount, on: c.t.date > tod ? tod : c.t.date, key: c.key, pending: !!c.t.pending });
+    });
+    return { ticks, payees, bills };
+  }
+  /* Where the money went between two days: payments out added up by who they
+     went to, biggest first. Bills (by key) and paying off a card are left out:
+     neither is day-to-day spending, and the card's own spending is added in
+     from the card when it is linked. */
+  function feedPlaces(txns, from, to, skip) {
+    skip = skip || {};
+    const by = new Map();
+    let total = 0, count = 0;
+    (Array.isArray(txns) ? txns : []).forEach(t => {
+      if (!t || !isDate(t.date) || t.date < from || t.date > to || !(num(t.amount) > 0)) return;
+      if (skip[txnKey(t)] || /american express|\bamex\b/i.test(t.name || '')) return;
+      const k = txnPayee(t.name) || 'unknown';
+      const g = by.get(k) || { name: txnName(t.name), total: 0, count: 0, last: t.date };
+      g.total = r2(g.total + num(t.amount)); g.count++;
+      if (t.date >= g.last) { g.last = t.date; g.name = txnName(t.name); }
+      by.set(k, g); total = r2(total + num(t.amount)); count++;
+    });
+    return { places: [...by.values()].sort((a, b) => b.total - a.total || b.last.localeCompare(a.last)), total, count };
+  }
+  /* A bank's description made readable: the payee's part, without the card
+     numbers and references, and not in capitals. */
+  function txnName(s) {
+    let n = String(s || '').split(' · ')[0].replace(/\s+/g, ' ').trim();
+    n = n.replace(/\*[\w-]*$/, '').replace(/(\s+(\*|#)?[A-Z]*\d[\w*#/-]*)+$/i, '').replace(/[*#]+$/, '').trim() || n;
+    if (n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s&'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    return n.slice(0, 40) || 'Unknown';
+  }
 
   return { r2, num, isDate, isMonth, addDays, addMonths, daysBetween, today, mkey, dow, fmtD, fmtDM, fmtDow, fmtM, fmtMs, ord, gbp, pct, rate,
     easter, bankHolidays, isBankHol, isWorkingDay, shiftDue, billDates, billEvents, runway, periodFlows,
-    payCalc, payBefore, monthPay, payslipHint, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW };
+    payCalc, payBefore, monthPay, payslipHint, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW,
+    feedBalance, feedOwed, feedAccount, feedHeld, feedPaying, feedEnds, FEED_HOLD_DAYS, feedMatchBills, feedPlaces, txnKey, txnName };
 })();
 /* ===== app: state, views, events =====
    What the app holds and how it is kept: the seed it starts from, the figures
@@ -1780,8 +2075,9 @@ function historyStep(from, to) {
   const e = from.pop();
   if (!e) return null;
   to.push({ json: JSON.stringify(S), label: e.label, tab: e.tab, sec: e.sec, more: e.more });
-  const backupOn = S.backupOn;                       // downloading a backup happened, whatever is undone
-  S = JSON.parse(e.json); S.backupOn = backupOn; normalize();
+  // downloading a backup happened, whatever is undone; and the bank links are settings, which undo never unlinks or relinks
+  const backupOn = S.backupOn, feeds = S.feeds;
+  S = JSON.parse(e.json); S.backupOn = backupOn; S.feeds = feeds; normalize();
   historyMark();
   save(hist.mark);
   tab = e.tab; if (e.sec) ui.moneyTab = e.sec; if (e.more) ui.moreTab = e.more;   // show the thing that just came back
@@ -1829,6 +2125,7 @@ function normalize() {
   fixPay(S.pay);
   fixLists();
   fixWifi();
+  fixFeeds();
 
   /* ---- money: the savings pot, the bank balance, bills, debts, months ---- */
   function fixMoney(m) {
@@ -1868,6 +2165,11 @@ function normalize() {
     if (typeof m.netLongTerm !== 'boolean') m.netLongTerm = false;
     // an undo for Pay now is the card figure, the adjustment and the day; anything else is not one
     if (!isObj(m.amexUndo) || !C.isDate(m.amexUndo.at)) m.amexUndo = null;
+    // a card figure typed while the card is linked: what the card showed then, and the day
+    if (!isObj(m.amexHold) || !C.isDate(m.amexHold.on) || !(typeof m.amexHold.was === 'number' && isFinite(m.amexHold.was))) m.amexHold = null;
+    // Pay now with the bank linked: the amount, the bank's last reading before it, and the day
+    if (!isObj(m.payHold) || !C.isDate(m.payHold.on) || !(typeof m.payHold.amt === 'number' && m.payHold.amt > 0)
+      || !(m.payHold.was === null || (typeof m.payHold.was === 'number' && isFinite(m.payHold.was)))) m.payHold = null;
     m.balanceAdj = C.r2(C.num(m.balanceAdj));
     if (!Array.isArray(m.balanceLog)) m.balanceLog = [];
     m.balanceLog = m.balanceLog.filter(x => isObj(x) && C.isDate(x.on)).slice(-LOG_MAX);
@@ -2007,6 +2309,39 @@ function normalize() {
     S.wifi.tests.sort((a, b) => b.at.localeCompare(a.at));
     if (!(typeof S.wifi.target === 'number' && isFinite(S.wifi.target) && S.wifi.target > 0)) S.wifi.target = 200;
   }
+
+  /* ---- bank feeds: the relay's address, each link, and one being made ---- */
+  function fixFeeds() {
+    obj(S, 'feeds');
+    const f = S.feeds, slots = Object.keys(FEED_SLOTS);
+    f.relay = typeof f.relay === 'string' && cleanRelay(f.relay) ? cleanRelay(f.relay) : null;
+    // a link is a session and at least one account to read; anything less cannot be read, so it is dropped
+    slots.forEach(k => {
+      const x = f[k];
+      if (!isObj(x) || typeof x.session !== 'string' || !x.session || !Array.isArray(x.accounts)) { f[k] = null; return; }
+      x.accounts = x.accounts.filter(a => isObj(a) && typeof a.uid === 'string' && a.uid).map(feedAccShape);
+      if (!x.accounts.length) { f[k] = null; return; }
+      if (typeof x.bank !== 'string' || !x.bank.trim()) x.bank = k === 'amex' ? 'American Express' : 'Your bank';
+      if (!x.accounts.some(a => a.uid === x.account)) x.account = C.feedAccount(x.accounts, FEED_SLOTS[k].kind).uid;
+      ['until', 'at'].forEach(t => { if (typeof x[t] !== 'string' || isNaN(Date.parse(x[t]))) x[t] = null; });
+      x.figure = typeof x.figure === 'number' && isFinite(x.figure) ? x.figure : null;
+      if (typeof x.how !== 'string') x.how = null;
+      x.gone = x.gone === true;
+      // the payments read lately, and what the app made of them
+      if (typeof x.txnAt !== 'string' || isNaN(Date.parse(x.txnAt))) x.txnAt = null;
+      x.seen = (Array.isArray(x.seen) ? x.seen : []).map(feedSeenShape).filter(Boolean).slice(0, FEED_SEEN_MAX);
+      x.ticked = isObj(x.ticked) ? Object.fromEntries(Object.entries(x.ticked).filter(([k, v]) => /^[^|]+\|\d{4}-\d{2}$/.test(k) && typeof v === 'string')) : {};
+      x.refused = (Array.isArray(x.refused) ? x.refused : []).filter(v => typeof v === 'string' && /^[^|]+\|\d{4}-\d{2}$/.test(v)).slice(-FEED_REFUSED_MAX);
+      x.payees = isObj(x.payees) ? Object.fromEntries(Object.entries(x.payees).filter(([k, v]) => typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 24)])) : {};
+    });
+    // the morning summary: the id the relay knows this phone's subscription by
+    f.push = isObj(f.push) && typeof f.push.id === 'string' && /^[A-Za-z0-9_-]{24,64}$/.test(f.push.id)
+      ? { id: f.push.id, on: typeof f.push.on === 'string' ? f.push.on : null, lost: f.push.lost === true } : null;
+    const p = f.pending;
+    if (!isObj(p) || !slots.includes(p.slot) || typeof p.state !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(p.state)
+      || typeof p.url !== 'string' || !/^https:\/\//.test(p.url) || typeof p.at !== 'string' || isNaN(Date.parse(p.at))) f.pending = null;
+    else if (typeof p.bank !== 'string' || !p.bank) p.bank = FEED_SLOTS[p.slot].fallback;
+  }
 }
 
 /* ---------- PIN lock ----------
@@ -2062,7 +2397,14 @@ function unlockScreen(blob) {
     wrap.hidden = false;
     $('#lockTitle').textContent = document.title;
     let attempts = 0, busy = false;
-    setTimeout(() => input.focus(), 50);
+    // Face ID or the fingerprint, when it has been turned on: one tap, and the PIN goes in by itself
+    const bio = $('#bioGo'), useBio = !!bioRec() && bioOK();
+    bio.hidden = !useBio;
+    // with it on, it is the main button and is asked for straight away, the way a bank's app does;
+    // a phone that will only ask after a tap is left with the button
+    bio.className = useBio ? 'btn' : 'btn ghost'; go.className = useBio ? 'btn ghost' : 'btn';
+    if (useBio) { bio.textContent = `Unlock with ${bioName()}`; bio.onclick = bioUnlock; if (!document.hidden) setTimeout(bioUnlock, 120); }
+    else setTimeout(() => input.focus(), 50);
     form.onsubmit = async e => {
       e.preventDefault();
       if (busy) return;
@@ -2082,9 +2424,15 @@ function unlockScreen(blob) {
         }
         S = data;
         wrap.hidden = true; document.body.classList.remove('locked');
-        form.onsubmit = null;
+        form.onsubmit = null; bio.onclick = null; bioTried = false;
+        input.value = '';                    // not left in the page once it has done its job
         resolve();
       } catch (e2) {
+        if (bioTried) {                      // the PIN kept for Face ID is an old one: forget it, and ask for the PIN
+          bioTried = false; bioDrop(); bio.hidden = true; input.value = '';
+          err.textContent = `${bioName()[0].toUpperCase() + bioName().slice(1)} needs turning on again in Settings. Type your PIN.`;
+          input.focus(); return;
+        }
         attempts++;
         err.textContent = attempts > 2 ? `That PIN didn\u2019t work (${attempts} tries)` : 'That PIN didn\u2019t work';
         input.value = ''; input.focus();
@@ -2145,6 +2493,7 @@ async function changePin() {
   if (two === null) return;
   if (one !== two) { toast("Those didn't match — nothing changed"); return; }
   await rekey(one);
+  if (bioRec()) { bioDrop(); render(); toast(`PIN changed. Turn ${bioName()} back on in Settings to use it again.`); return; }
   toast('PIN changed');
 }
 /* Derived first and swapped in together: a save landing while the key was
@@ -2162,6 +2511,7 @@ async function clearPin() {
   if (now === null) return;
   if (!(await pinMatches(now))) { toast("That isn't your PIN — the lock stays on"); return; }
   cryptoKey = null; cryptoSalt = null;
+  bioDrop();
   plainOK = true;                                    // this one save is allowed to go back to plain
   await save();
   plainOK = false;
@@ -2169,8 +2519,131 @@ async function clearPin() {
   toast('PIN lock off');
 }
 
+/* ---------------- Face ID and fingerprint ----------------
+   The phone's own Face ID or fingerprint, through a passkey the app makes for
+   itself (WebAuthn). A passkey with the PRF extension hands back the same
+   secret each time the face or finger is accepted, and at no other time. The
+   PIN is kept on this phone encrypted with a key made from that secret
+   (`decs-stuff-v1:bio`), so the face opens the PIN and the PIN opens the
+   figures exactly as before: nothing about the figures' own encryption
+   changes, and the PIN still works on its own. A phone that cannot give the
+   secret (an iPhone before iOS 18, say) is told so, and nothing is kept. */
+const BIO_KEY = KEY + ':bio';
+const BIO_INFO = new TextEncoder().encode('decs-tracker unlock v1');
+const bioName = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'Face ID'
+  : /Android/.test(navigator.userAgent) ? 'your fingerprint' : 'this device\u2019s lock';
+const bioRec = () => {
+  try { const o = JSON.parse(localStorage.getItem(BIO_KEY) || 'null'); return o && o.id && o.salt && o.iv && o.ct ? o : null; } catch (e) { return null; }
+};
+const bioDrop = () => { try { localStorage.removeItem(BIO_KEY); } catch (e) { } };
+const bioOK = () => CRYPTO_OK && !!window.PublicKeyCredential && !!navigator.credentials && window.isSecureContext;
+/* Whether to offer it at all: a phone with Face ID or a fingerprint reader,
+   and, where the browser says, one that can do PRF. Worked out once. */
+let bioAvail = null;
+async function bioAvailable() {
+  if (bioAvail !== null) return bioAvail;
+  bioAvail = false;
+  if (!bioOK()) return false;
+  try {
+    if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return false;
+    if (PublicKeyCredential.getClientCapabilities) {
+      const caps = await PublicKeyCredential.getClientCapabilities();
+      if (caps && caps['extension:prf'] === false) return false;
+    }
+    bioAvail = true;
+  } catch (e) { }
+  return bioAvail;
+}
+function bioErr(msg) { const e = new Error(msg); e.name = 'BioError'; return e; }
+async function bioKey(secret) {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: BIO_INFO },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/* One look or touch: the passkey's secret for this salt. */
+async function bioSecret(id, salt) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+    allowCredentials: [{ type: 'public-key', id }], userVerification: 'required', timeout: 60000,
+    extensions: { prf: { eval: { first: salt } } } } });
+  const ext = a && a.getClientExtensionResults ? a.getClientExtensionResults() : {};
+  const first = ext.prf && ext.prf.results && ext.prf.results.first;
+  if (!first) throw bioErr('This phone did not give the app what it needs to unlock this way.');
+  return first;
+}
+async function bioSetup() {
+  if (!pinIsSet() || !bioOK()) return;
+  const pin = await askPin('Your PIN', `Type your PIN once more. From then on ${bioName()} opens the app instead.`, 'Next');
+  if (pin === null) return;
+  if (!(await pinMatches(pin))) { toast("That isn't your PIN — nothing changed"); return; }
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: document.title }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'decs-tracker', displayName: document.title },
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      timeout: 60000, extensions: { prf: { eval: { first: salt } } } } });
+    const ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+    if (!ext.prf || ext.prf.enabled === false) throw bioErr('This phone cannot unlock the app this way yet. The PIN still works.');
+    // some phones give the secret as the passkey is made; the rest need one look more
+    const secret = (ext.prf.results && ext.prf.results.first) || await bioSecret(cred.rawId, salt);
+    const key = await bioKey(secret), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(pin));
+    localStorage.setItem(BIO_KEY, JSON.stringify({ id: b64(cred.rawId), salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+    render();
+    toast(`${bioName()[0].toUpperCase() + bioName().slice(1)} unlocks the app now`);
+  } catch (e) {
+    toast(e.name === 'NotAllowedError' || e.name === 'AbortError' ? 'Cancelled — nothing changed' : e.name === 'BioError' ? e.message : 'That did not work — nothing changed');
+  }
+}
+async function bioOff() {
+  bioDrop(); render();
+  toast(`${bioName()[0].toUpperCase() + bioName().slice(1)} is off. The PIN opens the app.`);
+}
+/* The lock screen's button: the face or finger gives the PIN back, and it
+   goes in as if typed. A PIN that no longer opens the figures means the
+   record is out of date, so it is dropped and the PIN is asked for. */
+let bioBusy = false;
+async function bioUnlock() {
+  const rec = bioRec(), input = $('#pinIn'), err = $('#lockErr'), btn = $('#bioGo');
+  if (!rec || !bioOK() || bioBusy || $('#lock').hidden) return;
+  bioBusy = true; btn.disabled = true; err.textContent = '';
+  try {
+    const secret = await bioSecret(unb64(rec.id), unb64(rec.salt));
+    const key = await bioKey(secret);
+    const pin = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, key, unb64(rec.ct)));
+    input.value = pin;
+    bioTried = true;
+    $('#lockForm').requestSubmit();
+  } catch (e) {
+    err.textContent = e.name === 'NotAllowedError' || e.name === 'AbortError' ? '' : `${bioName()[0].toUpperCase() + bioName().slice(1)} didn\u2019t work. Type your PIN.`;
+    input.focus();
+  } finally { btn.disabled = false; bioBusy = false; }
+}
+let bioTried = false;
+
 /* ---------- small html helpers ---------- */
-const tile = (cls, cap, val, sub) => `<div class="tile ${cls}"><div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div></div>`;
+/* A figure in a box. Given go (the data- attributes of where it leads), it is
+   one tap from the screen it comes from: the whole box, or, where the box
+   holds buttons of its own, the figure at the top of it. */
+const tile = (cls, cap, val, sub, icon = '', extra = '', go = '') => {
+  const body = `<div class="cap">${esc(cap)}</div><div><div class="val">${val}</div><div class="tsub">${sub || ''}</div></div>`;
+  const chev = '<i class="chev" aria-hidden="true">›</i>';
+  if (go && !extra) return `<button type="button" class="tile ${cls} tap" ${go}>${icon ? `<i class="ico">${icon}</i>` : ''}${body}${chev}</button>`;
+  return `<div class="tile ${cls}">${icon ? `<i class="ico">${icon}</i>` : ''}${go ? `<button type="button" class="tiletap" ${go}>${body}${chev}</button>` : body}${extra}</div>`;
+};
+/* £1,342.18 with the pence a size down, the way a bank shows a balance: the
+   pounds are what is read at a glance. The words are unchanged. */
+const pence = s => String(s).replace(/(\.\d\d)$/, '<small class="p">$1</small>');
+/* Line icons, drawn on the same 24-unit grid as the tab bar's. */
+const ICONS = {
+  bank: 'M3 9.2 12 4l9 5.2M5 10.5v7M9.7 10.5v7M14.3 10.5v7M19 10.5v7M3.5 20h17',
+  card: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5zM3 10h18M7 15h3.5',
+  payday: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8.5 3v4M15.5 3v4M9 14.5l2 2 4-4',
+  saved: 'M4 16.5 9.5 11l3.5 3.5L20 7.5M15 7.5h5v5',
+  pots: 'M12 3.5 3.5 8l8.5 4.5L20.5 8zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4zM10 20.5a2.1 2.1 0 0 0 4 0'
+};
 /* The label is tied to the first control in the field — its own id if it has
    one, a fresh one if not — so tapping the words focuses the box, and a screen
    reader names the box by them rather than by its placeholder. */
@@ -2259,6 +2732,7 @@ function showDialog({ title, body = '', ok = 'OK', cancel = 'Cancel', danger = f
     f.onsubmit = () => { const el = $('#dlgIn'); if (el) val = el.value.trim(); };
     d.addEventListener('close', done);
     d.returnValue = 'cancel';
+    f.classList.toggle('sheet', input === null);     // a plain question comes up from the bottom on a phone
     d.showModal();
     const el = $('#dlgIn'); if (el) { el.focus(); el.select(); }
   });
@@ -2359,6 +2833,7 @@ function render(keepScroll = true) {
   drawChart();
   window.scrollTo(0, keepScroll ? y : 0);
   restoreFocus(focus);
+  feedPlanSoon();                                    // the morning summary's figures, if they have changed
 }
 
 /* Each tab's screen: a function returning its title, the line under it, and
@@ -2407,10 +2882,10 @@ function drawChart() {
 
 /* ===== Home =====
    The dashboard: anything that needs a look, the week's payments, the next
-   pay day, the saving goal nearest to done, and the rest at a glance. Every
+   pay day and the saving goal nearest to done; the rest is under More. Every
    figure is worked out by the other screens' sums; this only picks from them. */
 function homeView() {
-  const m = moneyCalcNow(flowOpt()), p = payCalcNow(), g = C.gamesStats(S.games), cols = C.collections(S);
+  const m = moneyCalcNow(flowOpt()), p = payCalcNow();
   const nx = p.rows[p.nextIdx] || null, tod = C.today();
   const fl = C.runway(S.money, p, flowOpt());
   const per = C.periodFlows(S.money, p, flowOpt(), 1)[0] || null;
@@ -2423,12 +2898,11 @@ function homeView() {
     h += `<div class="banner bad"><b>Some saved data couldn't be read.</b> It has been kept to one side rather than saved over${saveFrozen ? ', and nothing is being saved until it is sorted' : ''} — restore your latest backup to get the figures back.</div>`;
   if (!storageOK)
     h += `<div class="banner bad"><b>This device isn't saving changes.</b> The browser refused — it may be out of space, or in a private window. Download a backup before you close the app; saving picks up again on its own once it can.</div>`;
-  h += homeAttention(m, p, fl, pots, tod);
   h += homeTiles(fl, per, nx, yr, pots, tod);
+  h += homeAttention(m, p, fl, pots, tod);
   h += homeWeek(fl, nx, tod);
   h += homePay(nx);
   h += homeSaving(pots);
-  h += homeElse(g, cols);
   return { title: `${S.name || 'Dec'}'s Tracker`, sub: C.fmtD(tod), html: h };
 }
 
@@ -2451,6 +2925,7 @@ function homeAttention(m, p, fl, pots, tod) {
   const backupAge = S.backupOn ? C.daysBetween(S.backupOn, tod) : null;
   if (anyData && backupAge === null) attn.push(['', `<b>No backup yet.</b> Lose this phone and these figures go with it.`, 'settings']);
   else if (backupAge !== null && backupAge >= 30) attn.push(['', `<b>Last backup was ${backupAge} days ago.</b> Worth downloading a fresh one.`, 'settings']);
+  feedNudges(tod).forEach(x => attn.push(x));
   m.reviews.forEach(b => attn.push(['', `<b>${esc(b.name || 'A bill')} changes in ${esc(C.MON[b.review - 1])}.</b> Check the new amount — it is still down as ${C.gbp(b.amt)}.`, 'bills']));
   m.rateReviews.forEach(d => attn.push(['', `<b>${esc(d.name || 'A debt')}: fixed rate ended ${esc(C.fmtM(d.rateEnds))}.</b> The figures still assume ${C.rate(d.apr)}.`, 'saving']));
   m.noRateDebts.forEach(d => attn.push(['bad', `<b>${esc(d.name || 'A debt')} has no APR.</b> It is dropping by the full repayment with no interest — add the rate.`, 'saving']));
@@ -2474,24 +2949,45 @@ function homeAttention(m, p, fl, pots, tod) {
   return h;
 }
 
-/* The four figures at the top. Only the first is in colour: it is the one
-   looked at every day, and four bright boxes all shouted at once. */
+/* The four figures at the top, laid out the way a bank's app opens: the one
+   looked at every day in colour, with the accounts it is worked from under
+   it, and the other three as a list. Only the first is in colour: four bright
+   boxes all shouted at once. */
 function homeTiles(fl, per, nx, yr, pots, tod) {
-  let h = '';
-  h += `<div class="tiles">
-      ${fl.hasBal
-      ? tile(fl.safe < 0 ? 'coral' : 'teal', 'Safe to spend', C.gbp(fl.safe, 0),
-          fl.safe > 0 && fl.perDay != null && fl.days > 0 ? C.gbp(fl.perDay, 0) + ' a day for ' + fl.days + ' day' + (fl.days === 1 ? '' : 's')
-            : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)))
-      : tile('teal', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
-          per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details')}
+  const to = (t, sec) => `data-act="tab" data-tab="${t}"${sec ? ` data-sec="${sec}"` : ''}`;
+  const hero = fl.hasBal
+    ? tile((fl.safe < 0 ? 'coral' : 'teal') + ' hero', 'Safe to spend', C.gbp(fl.safe, 0),
+        fl.safe > 0 && fl.perDay != null && fl.days > 0 ? C.gbp(fl.perDay, 0) + ' a day for ' + fl.days + ' day' + (fl.days === 1 ? '' : 's')
+          : (fl.safe < 0 ? 'short before ' : 'nothing spare before ') + esc(C.fmtDM(fl.to)), '', homeAccounts(tod), to('money', 'now'))
+    : tile('teal hero', 'Disposable next period', per ? C.gbp(per.disposable, 0) : '–',
+        per ? C.gbp(per.net, 0) + ' pay less ' + C.gbp(per.outgoings, 0) + ' bills' : 'add your pay details', '', '', to('money', 'now'));
+  return `<div class="tiles home">${hero}
       ${tile('plain', 'Next pay day', nx && S.pay.salary ? C.gbp(nx.net, 0) : '–', !S.pay.salary ? 'add your salary under Pay'
-      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '')}
-      ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0), yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '')}
+      : nx ? 'in ' + fl.days + ' day' + (fl.days === 1 ? '' : 's') + ' · ' + esc(C.fmtDow(nx.payday)) : '', svg(ICONS.payday), '', to('pay'))}
+      ${tile('plain', yr && yr.year !== tod.slice(0, 4) ? 'Saved in ' + yr.year : 'Saved this year', C.gbp(yr && yr.saved, 0),
+        yr && yr.rate != null ? C.pct(yr.rate) + ' of ' + yr.year + ' earnings' : '', svg(ICONS.saved), '', to('money', 'history'))}
       ${tile('plain', 'Savings less ' + (pots.withLong ? 'debt' : 'short-term debt'), C.gbp(pots.net, 0),
-      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet')}
+      pots.balance || pots.allTotal ? C.gbp(pots.balance, 0) + ' saved · ' + C.gbp(pots.debtTotal, 0) + ' owed' : 'nothing put away yet', svg(ICONS.pots), '', to('money', 'saving'))}
     </div>`;
-  return h;
+}
+
+/* The balance and the card the figure above is worked from, each one tap
+   from the screen where it is typed or read: where a bank's app lists its
+   accounts. Read from the bank, it says when; typed, it says so. */
+function homeAccounts(tod) {
+  const row = (icon, name, sub, val, sec) => `<button class="hacc" data-act="tab" data-tab="money" data-sec="${sec}">
+      <i class="ico">${svg(icon)}</i><span class="hl"><b>${esc(name)}</b><small>${sub}</small></span><span class="hv">${val}</span></button>`;
+  const said = (slot, typedOn) => {
+    const x = feedLinked(slot), acc = x && feedAcc(x);
+    if (!x) return typedOn ? (typedOn === tod ? 'typed today' : 'typed ' + esc(C.fmtDM(typedOn))) : 'typed by you';
+    const ends = acc && acc.ends ? `••${esc(acc.ends)} · ` : '';
+    return ends + (x.gone ? 'link ended' : x.at ? 'updated ' + esc(feedWhen(x.at)) : 'linked');
+  };
+  let h = row(ICONS.bank, (feedLinked('bank') || {}).bank || 'Current account', said('bank', S.money.balanceOn),
+    pence(C.gbp(S.money.balance)), 'now');
+  if (feedLinked('amex') || C.num(S.money.amex) > 0)
+    h += row(ICONS.card, 'American Express', said('amex', null) + (C.num(S.money.amex) > 0 ? ' · to pay' : ''), pence(C.gbp(C.num(S.money.amex))), 'now');
+  return `<div class="haccs">${h}</div>`;
 }
 
 /* The next seven days, with pay day in its place if it falls inside them.
@@ -2537,17 +3033,6 @@ function homeSaving(pots) {
   return h;
 }
 
-function homeElse(g, cols) {
-  let h = '';
-  const done = S.house.filter(j => j.status === 'Done').length, tot = S.house.length;
-  const tracked = cols.filter(c => c.total), have = tracked.reduce((a, c) => a + c.have, 0), all = tracked.reduce((a, c) => a + c.total, 0);
-  h += `<div class="card"><h2>Everything else</h2>
-      <div class="stats"><div class="stat"><b>${g.thisYear}</b><span>games this year</span></div><div class="stat"><b>${tot ? done + '/' + tot : '–'}</b><span>house jobs</span></div><div class="stat"><b>${all ? C.pct(have / all) : '–'}</b><span>collections</span></div></div>
-      ${g.last ? `<div class="row mt4"><div class="l"><b>${esc(g.last.game)}</b><small>last completed · ${
-      g.daysSince === 0 ? 'today' : g.daysSince === 1 ? 'yesterday' : g.daysSince + ' days ago'}</small></div></div>` : ''}
-      <div class="btnrow"><button class="btn ghost sm" data-act="tab" data-tab="lists">House &amp; cards</button><button class="btn ghost sm" data-act="tab" data-tab="games">Games</button></div></div>`;
-  return h;
-}
 /* ===== Pay =====
    The next payslip worked out line by line, every pay day in the schedule,
    EU holiday pay, and the settings it is all worked from. The sums are in
@@ -2792,7 +3277,7 @@ function moneyView() {
 /* Now: what is free to spend before pay day, what the balance readings say has
    been spent, and what each pay period has left once its bills are out. */
 function moneyNow(m, fl, p, opt) {
-  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl)
+  return flowCard(m, fl) + stillToLeave(fl) + amexCard(fl) + spendCard(C.spendLog(S.money, p, opt), fl) + feedWentCard(p)
     + `<div class="card">${detailsBlock('periods', 'The next pay periods, after bills', periodsHtml(p, opt))}
       ${detailsBlock('nowset', 'Buffer, overdraft and bill days', nowSettings())}</div>`;
 }
@@ -2803,7 +3288,7 @@ function moneyNow(m, fl, p, opt) {
 function flowCard(m, fl) {
   let h = `<div class="card"><h2>Free to spend<span class="hint">${fl.days} day${fl.days === 1 ? '' : 's'} to pay day</span></h2>`;
   if (fl.hasBal) {
-    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${C.gbp(fl.safe)}</div>
+    h += `<div class="flowhero"><div><div class="amt ${fl.safe < 0 ? 'neg' : ''}">${pence(C.gbp(fl.safe))}</div>
           <div class="muted small">until ${esc(C.fmtDow(fl.to))}${fl.overdraft ? ', using your ' + C.gbp(fl.overdraft, 0) + ' overdraft' : ''}${fl.buffer ? ', with ' + C.gbp(fl.buffer, 0) + ' kept back' : ''}</div></div>
         ${fl.perDay != null && fl.safe > 0 ? `<div class="per"><b>${C.gbp(fl.perDay)}</b>a day</div>` : ''}</div>
         <div class="sparkwrap">${sparkline(fl.series, fl.overdraft)}</div>`;
@@ -2811,7 +3296,9 @@ function flowCard(m, fl) {
     else if (fl.intoOverdraft) h += `<div class="banner"><b>Into your overdraft.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))} — ${C.gbp(fl.headroom)} of your ${C.gbp(fl.overdraft, 0)} limit still spare.</div>`;
     else if (fl.low && fl.buffer && fl.low.bal < fl.buffer) h += `<div class="banner"><b>It gets tight.</b> Lowest point is ${C.gbp(fl.low.bal)} on ${esc(C.fmtD(fl.low.date))}, under your ${C.gbp(fl.buffer, 0)} buffer.</div>`;
   } else h += `<div class="banner info">Type today's bank balance and this works out what is free to spend before ${esc(C.fmtD(fl.to))}, with each bill taken on the day it leaves.</div>`;
-  h += `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>
+  h += feedFigure('bank', fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', pence(C.gbp(S.money.balance)),
+      `<div class="grid2 mt12"><div class="full">${field(fl.typedOn ? `Bank balance on ${C.fmtDM(fl.typedOn)}` : 'Bank balance today', signedInp('money.balance', S.money.balance, 'placeholder="e.g. 1240.50"'))}</div></div>`) + `
+      ${feedLine('bank')}
       ${fl.paydayPassed ? `<div class="banner mt12"><b>Pay day has been since you typed this.</b> The figures above are worked forward from ${esc(C.fmtD(fl.typedOn))} — check your bank and retype it.${fl.amex ? ` Paid the card? Press <b>Pay now</b> under American Express.` : ''}</div>`
       : fl.staleDays >= 14 ? `<div class="banner mt12"><b>That balance is ${fl.staleDays} days old.</b> Only bills have come off it since — anything you've actually spent hasn't. Check your bank and retype it.</div>` : ''}
       ${m.undated ? `<div class="banner mt12"><b>${m.undated === 1 ? 'One bill has' : m.undated + ' bills have'} no payment date.</b> ${m.undated === 1 ? "It's" : "They're"} missing from these figures — add the day of the month ${m.undated === 1 ? 'it leaves' : 'each one leaves'} in <b>Bills</b>.</div>` : ''}
@@ -2832,7 +3319,7 @@ function flowCard(m, fl) {
       `<div class="ledger">${fl.carried.map(e => ledgerRow(e, null, true)).join('')}${fl.carriedPays.map(r => `<div class="lrow gone"><div class="ld"><span>${esc(C.DOW[C.dow(r.payday)])}</span>${+r.payday.slice(8)}</div>
           <div class="ln"><b>Pay day</b><small>${esc(C.fmtM(C.mkey(r.payday)))}</small></div><div class="lv pos">+${C.gbp(r.net)}</div></div>`).join('')}</div>
          <div class="note">Only bills and pay are counted here. Day-to-day spending isn't — so retype your balance whenever you check the bank, and the running total starts again from that figure.</div>`) : ''}
-      <div class="note">Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass. Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
+      <div class="note">${feedLinked('bank') ? `${esc(feedLinked('bank').bank)} is read each time you open the app, and the running total starts again from each reading.` : 'Retype the balance whenever you check your bank: the running total starts again from it, and bills come off again as the days pass.'} Overdrawn? Type the amount, then tap <b>+</b> beside it to make it <b>−</b>.</div>`
       : `<div class="results"><div class="r"><span>${fl.events.length ? `${fl.events.length} bill${fl.events.length === 1 ? '' : 's'} still to leave` : 'No bills left before pay day'}</span><span class="num${fl.events.length ? ' neg' : ' muted'}">${fl.events.length ? '-' + C.gbp(fl.outgoings) : '—'}</span></div>
         ${fl.net != null ? `<div class="r"><span>Pay in ${esc(C.fmtDM(fl.to))}</span><span class="num pos">+${C.gbp(fl.net)}</span></div>` : ''}
         ${fl.onPayOut ? `<div class="r"><span>Bills on pay day, out of the pay</span><span class="num neg">-${C.gbp(fl.onPayOut)}</span></div>` : ''}</div>`)}</div>`;
@@ -2858,13 +3345,14 @@ function stillToLeave(fl) {
               ${fl.amexOnPay ? `<div class="lrow">${day}<div class="ln"><b>AMEX cleared</b><small>card balance</small></div>
                 <div class="lv">-${C.gbp(fl.amexOnPay)}${small(run(-fl.amexOnPay))}</div></div>` : ''}` : ''); })()
     }</div>
-    <div class="note">Tick any that have already left your bank.</div></div>`;
+    <div class="note">${feedLinked('bank') ? `Each one ticks itself off when ${esc(feedBank('bank'))} shows it has gone. Tick one yourself if it left another way, or untick one the app got wrong.` : 'Tick any that have already left your bank.'}</div></div>`;
 }
 
 /* The credit card: what is owed on it, and Pay now for when it has been paid. */
 function amexCard(fl) {
   return `<div class="card"><h2>American Express${fl.amex ? `<span class="hint">${C.gbp(fl.amex)} owed</span>` : ''}</h2>
-    <div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>
+    ${feedFigure('amex', 'Card balance owed', pence(C.gbp(C.num(S.money.amex))), `<div class="grid2">${field('Card balance owed', inp('money.amex', S.money.amex, 'number', 'min="0" placeholder="0.00"'))}</div>`)}
+    ${feedLine('amex')}
     ${fl.amex || S.money.amexUndo ? `<div class="btnrow">
         ${fl.amex ? `<button class="btn teal" data-act="amexClear">Pay now</button>` : ''}
         ${S.money.amexUndo ? `<button class="btn ghost" data-act="amexUndo">Undo, put ${C.gbp(Math.abs(C.num(S.money.amexUndo.amex)))} back</button>` : ''}
@@ -2954,7 +3442,7 @@ function moneySaving(m) {
   /* --- 4c. the savings pot, and the list it has to stretch across --- */
   const sv = C.savingsCalc(S.money.savings, m.debts, null, S.money.netLongTerm);
   h += `<div class="card"><h2>Savings pot${sv.monthly ? `<span class="hint">${C.gbp(sv.monthly)} a month going in</span>` : ''}</h2>
-      <div class="flowhero"><div><div class="amt">${C.gbp(sv.balance)}</div>
+      <div class="flowhero"><div><div class="amt">${pence(C.gbp(sv.balance))}</div>
         <div class="muted small">put away${sv.goals.length ? ` · the list comes to ${C.gbp(sv.wanted, 0)}` : ''}</div></div></div>
       <div class="btnrow"><button class="btn teal" data-act="savMove" data-d="1">Add</button><button class="btn ghost" data-act="savMove" data-d="-1">Take out</button></div>
       <div class="grid2 mt10">${field('Going in each month', inp('money.savings.monthly', S.money.savings.monthly, 'number', 'placeholder="0"'))}</div>
@@ -3084,7 +3572,8 @@ function flowOptions() {
    has no tick at all. */
 function ledgerRow(e, runningBal, gone, tick) {
   const on = tick === true ? e.due : e.date;
-  const tags = tick === true ? '<span class="moved today">gone already</span>'
+  const seen = tick === true && feedLinked('bank') && (feedLinked('bank').ticked || {})[e.id + '|' + e.mk];
+  const tags = tick === true ? `<span class="moved today">${seen ? `left ${esc(feedBank('bank'))} ${esc(C.fmtDM(e.date))}` : 'gone already'}</span>`
     : (e.date === C.today() ? '<span class="moved today">today</span>' : '') + (e.moved ? `<span class="moved">${esc(e.why)} → moved</span>` : '')
       + (e.early ? '<span class="moved">left early</span>' : '');
   return `<div class="lrow${gone ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(on)])}</span>${+on.slice(8)}</div>
@@ -3164,13 +3653,13 @@ function nextMonthKey() {
 function spendCard(sp, fl) {
   if (!sp.readings) return '';
   if (!sp.last) return `<div class="card"><h2>Day-to-day spending</h2>
-    <div class="muted">Next time you check your bank, retype the balance. Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
+    <div class="muted">${feedLinked('bank') ? 'Your bank is read each day you open the app.' : 'Next time you check your bank, retype the balance.'} Whatever the bills and pay can't account for is what you actually spent, and it turns up here.</div></div>`;
   const w = sp.last, avg = sp.perDay;
   const likely = avg != null && avg > 0 && fl.hasBal && fl.days > 0 ? C.r2(avg * fl.days) : null;
   const gap = likely === null ? null : C.r2(fl.safe - likely);
   return `<div class="card"><h2>Day-to-day spending${avg != null && avg > 0 ? `<span class="hint">${C.gbp(avg)} a day</span>` : ''}</h2>
     <div class="muted small mb4">Worked out from your balance readings — what the bills and pay can't account for is what you spent.</div>
-    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${C.gbp(Math.abs(w.spent))}</div>
+    <div class="flowhero"><div><div class="amt${w.spent < 0 ? ' pos' : ''}">${pence(C.gbp(Math.abs(w.spent)))}</div>
       <div class="muted small">${w.spent < 0 ? 'more came in than expected' : 'spent'} between ${esc(C.fmtDM(w.from))} and ${esc(C.fmtDM(w.to))}</div></div>
       <div class="per"><b>${C.gbp(Math.abs(w.perDay))}</b>a day</div></div>
     ${likely !== null ? `<div class="results">
@@ -3178,7 +3667,7 @@ function spendCard(sp, fl) {
       <div class="r"><span>${fl.days} more day${fl.days === 1 ? '' : 's'} at ${C.gbp(avg)} a day</span><span class="num neg">-${C.gbp(likely)}</span></div>
       <div class="r total"><span>${gap < 0 ? 'Short before pay day' : 'Spare at that rate'}</span><span class="num ${gap < 0 ? 'neg' : 'pos'}">${C.gbp(Math.abs(gap))}</span></div></div>` : ''}
     ${sp.list.length > 1 ? detailsBlock('spendlist', 'Between your last checks', `<div>${sp.list.slice().reverse().map(x => `<div class="row${x.hasPay ? ' aside' : ''}"><div class="l"><b>${C.gbp(x.spent)}</b><small>${esc(C.fmtDM(x.from))} – ${esc(C.fmtDM(x.to))} · ${x.days} day${x.days === 1 ? '' : 's'}${x.hasPay ? ' · pay day' : ''}</small></div><div class="num tr">${C.gbp(x.perDay)}<div class="muted small">a day</div></div></div>`).join('')}</div>`) : ''}
-    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — retype the balance to bring it up to date.` : 'Read today.'}`)}</div>`;
+    ${howTo('spend', `Only money leaving your current account counts here.${sp.list.some(x => x.hasPay) ? ' A stretch with pay day in it is left out of the average, because the pay in it is this app\'s estimate rather than your payslip.' : ''} ${sp.since ? `Your last reading was ${sp.since} day${sp.since === 1 ? '' : 's'} ago — ${feedLinked('bank') ? 'open the app on signal to read it again' : 'retype the balance to bring it up to date'}.` : 'Read today.'}`)}</div>`;
 }
 const monthPicker = (i, skip) => `<div class="months" role="group" aria-label="Months this bill is paid">${
   C.MON.map((name, k) => { const mo = k + 1, off = (skip || []).includes(mo);
@@ -3208,6 +3697,7 @@ function balanceTyped() {
   logBalance(C.num(m.balanceAdj));
   m.balanceAdj = 0;
   m.amexUndo = null;
+  m.payHold = null;                                    // a reading taken along with what the app moved, payment and all
 }
 /* A typed figure corrected rather than replaced — the sign flipped on an
    overdrawn balance. It is still that day's reading, so the date stays and
@@ -3306,7 +3796,11 @@ const MONEY_ACTIONS = {
     const hasBal = m.balance !== null && m.balance !== undefined && m.balance !== '';
     m.amexUndo = { amex: m.amex, adj: C.num(m.balanceAdj), at: C.today() };     // exactly what it takes to put back
     m.amex = 0;
+    feedHoldCard();                                    // linked: the card's own figure waits for the payment to land
     if (hasBal) m.balanceAdj = C.r2(C.num(m.balanceAdj) - amt);
+    // and the bank's waits for it to leave: until then each reading still has it in
+    const bank = feedLinked('bank');
+    m.payHold = hasBal && bank ? { amt, was: typeof bank.figure === 'number' ? bank.figure : null, on: C.today() } : null;
     commit('paying the card');
     toast(hasBal ? `${C.gbp(amt)} off your balance — undo is right there` : 'Card cleared — there is no bank balance to take it off');
   },
@@ -3319,7 +3813,7 @@ const MONEY_ACTIONS = {
       m.balance = u.balance; m.balanceOn = u.balanceOn;
       if (u.logLen != null) m.balanceLog.length = Math.min(u.logLen, m.balanceLog.length);
     }
-    m.amexUndo = null;
+    m.amexUndo = null; m.amexHold = null; m.payHold = null;
     commit('putting the card back');
     toast('Put back');
   },
@@ -3635,7 +4129,18 @@ const MORE_SECTIONS = [{ v: 'lists', l: 'House & cards' }, { v: 'games', l: 'Gam
 function moreView() {
   const sec = MORE_SECTIONS.some(x => x.v === ui.moreTab) ? ui.moreTab : 'lists';
   const v = VIEWS[sec]();
-  return Object.assign({}, v, { html: `<div class="subnav">${segment('moreTab', sec, MORE_SECTIONS)}</div>` + v.html });
+  return Object.assign({}, v, { html: moreGlance() + `<div class="subnav">${segment('moreTab', sec, MORE_SECTIONS)}</div>` + v.html });
+}
+/* The rest at a glance, which used to sit at the bottom of Home: games this
+   year, house jobs done, how far the collections have got. Each is the way
+   into its own section. */
+function moreGlance() {
+  const g = C.gamesStats(S.games), cols = C.collections(S);
+  const done = S.house.filter(j => j.status === 'Done').length, tot = S.house.length;
+  const tracked = cols.filter(c => c.total), have = tracked.reduce((a, c) => a + c.have, 0), all = tracked.reduce((a, c) => a + c.total, 0);
+  const stat = (v, big, what) => `<button type="button" class="stat" data-act="moreTab" data-v="${v}"><b>${big}</b><span>${what}</span></button>`;
+  return `<div class="card glance"><div class="stats">${stat('games', g.thisYear, 'games this year')}${stat('lists', tot ? done + '/' + tot : '–', 'house jobs')}${stat('lists', all ? C.pct(have / all) : '–', 'collections')}</div>
+    ${g.last ? `<div class="muted small mt4">Last completed: <b>${esc(g.last.game)}</b>, ${g.daysSince === 0 ? 'today' : g.daysSince === 1 ? 'yesterday' : g.daysSince + ' days ago'}</div>` : ''}</div>`;
 }
 
 /* What the buttons on the More screen do, by their data-act. */
@@ -3651,6 +4156,7 @@ function settingsView() {
   h += `<div class="card"><h2>Appearance</h2>
       ${segment('theme', theme, [{ v: 'auto', l: 'Auto' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }])}
       <div class="note">Auto follows your phone's own light or dark setting.</div></div>`;
+  h += feedsCard();
   h += pinCard();
   h += backupCard('Backup', 'A backup is plain JSON: restore it on any phone, or keep it as insurance against the browser clearing its storage.');
   h += aboutCard();
@@ -3665,6 +4171,8 @@ function pinCard() {
       <div class="btnrow end">${pinIsSet()
         ? '<button class="btn ghost sm" data-act="changePin">Change</button><button class="btn danger sm" data-act="clearPin">Turn off</button>'
         : '<button class="btn sm" data-act="setPin">Set a PIN</button>'}</div></div>
+    ${pinIsSet() && bioAvail ? `<div class="row"><div class="l"><b>Unlock with ${esc(bioName())}</b><small>${bioRec() ? 'On: one look or touch opens the app. The PIN still works.' : 'Off: the PIN is typed each time.'}</small></div>
+      <div class="btnrow end">${bioRec() ? '<button class="btn ghost sm" data-act="bioOff">Turn off</button>' : '<button class="btn sm" data-act="bioSetup">Turn on</button>'}</div></div>` : ''}
     <div class="note">${pinIsSet()
       ? 'A downloaded or copied backup is <b>not</b> encrypted, so it can be restored on a new phone. Keep it somewhere safe. Changing or turning off the PIN asks for the one you use now, and the figures are covered when the app goes to the background.'
       : 'Encrypts everything stored on this device with a PIN only you know. If you forget it the data cannot be recovered, so a backup is downloaded first.'}</div></div>`;
@@ -3717,7 +4225,8 @@ function importBackup(file) {
       if (!o || typeof o !== 'object' || !o.pay || !o.money) throw new Error('not a backup');
       // shaped on its way in, and only then put in place: a file that will not take shape changes nothing
       const was = S;
-      try { S = o; normalize(); } catch (err) { S = was; throw err; }
+      // this phone's bank links and relay stay: a backup only fills in what it has not got
+      try { S = o; S.feeds = feedsKeep(o.feeds, was.feeds); normalize(); } catch (err) { S = was; throw err; }
       commit('restoring the backup'); toast('Backup restored', UNDO);
     } catch (e) { toast("That file isn't a backup from this app"); }
   };
@@ -3731,21 +4240,715 @@ const SETTINGS_ACTIONS = {
   setPin() { setPin(); },
   changePin() { changePin(); },
   clearPin() { clearPin(); },
+  bioSetup() { bioSetup(); },
+  bioOff() { bioOff(); },
   async forgotPin() {
     const yes = await dialog({ title: 'There is no way back in',
       body: 'The figures on this device are encrypted with your PIN and cannot be recovered without it. You can clear this device and restore a backup instead — everything in the backup comes back.',
       ok: 'Clear and start again', danger: true });
     if (!yes) return;
     try { localStorage.removeItem(KEY); } catch (e) { }
+    bioDrop();
     location.reload();
   },
   import() { $('#importFile').click(); },
   export() { exportBackup(); },
-  async reset() { if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
-      SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.', 'Yes, clear it')) {
-      S = clone(SEED); normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
+  async reset() {
+    const linked = !PAY_ONLY && S.feeds && (S.feeds.bank || S.feeds.amex);
+    if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
+      (SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.') + (linked ? ' Your bank feeds stay linked: disconnect them under Bank feeds.' : ''), 'Yes, clear it')) {
+      // like the theme and the PIN, the bank links belong to the phone rather than the figures
+      const feeds = S.feeds;
+      S = clone(SEED); S.feeds = feeds; normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
   },
 };
+/* ===== Bank feeds =====
+   The bank balance and the American Express card, read from the banks
+   through open banking rather than typed in. The app cannot talk to the
+   banks itself: Enable Banking, the open banking service, answers no web
+   page and wants every request signed with a key that must not live on a
+   phone. So a small relay of your own does that (relay/ in this repository,
+   a Cloudflare Worker), and this file talks to the relay.
+
+   Linking: the relay hands back the address of the bank's approval page, you
+   approve there, and the bank sends you to the relay, which holds the link
+   for half an hour. The app collects it with the random state it started
+   with. It is collected rather than passed back in the address bar because
+   on an iPhone the app on the home screen and Safari keep separate storage,
+   and the bank always comes back in Safari.
+
+   Reading: on opening the app, on coming back to it, and once a minute while
+   it is open, a link not read for FEED_EVERY_MS is read again. A new bank
+   figure goes in exactly as if it had been typed — dated today, logged for
+   the spending sums — and the card's figure goes in as the card typed.
+
+   The links are kept with the figures (so the PIN encrypts them and a
+   backup carries them to a new phone) but they are settings, not figures:
+   undo never unlinks or relinks, and a restore keeps this phone's own. */
+const FEED_SLOTS = {
+  bank: { kind: 'bank', name: 'Current account', fallback: 'your bank', figure: 'Your balance' },
+  amex: { kind: 'card', name: 'American Express', fallback: 'American Express', figure: 'The card' },
+};
+const FEED_EVERY_MS = 15 * 60 * 1000;     // on its own no more often than this; Refresh any time
+const FEED_BUSY_MS = 60 * 60 * 1000;      // a bank that says "too many": left an hour
+const FEED_TIMEOUT_MS = 25000;            // a bank can take a while to answer, but not for ever
+const FEED_CLAIM_MS = 60 * 60 * 1000;     // a link started this long ago and never finished is let go
+const FEED_POLL_MS = 4000;
+const FEED_TXN_MS = 60 * 60 * 1000;       // payments: read with the balance, but no more often than this
+const FEED_TXN_DAYS = 35;                 // and this far back: enough for the month's places and the bills either side of today
+const FEED_SEEN_MAX = 300;
+const FEED_REFUSED_MAX = 40;
+const FEED_GONE = ['EXPIRED_SESSION', 'REVOKED_SESSION', 'CLOSED_SESSION', 'SESSION_DOES_NOT_EXIST',
+  'ACCOUNT_DOES_NOT_EXIST', 'ASPSP_ACCOUNT_NOT_ACCESSIBLE', 'WRONG_SESSION_STATUS'];
+// what is going on now: in memory only, like the Wi-Fi check's run
+const feedRun = { busy: {}, tried: {}, wait: {}, err: {}, note: {}, claiming: false, claimT: null, claimUntil: 0,
+  health: null, checking: false, banks: null, loadingBanks: false, picking: null, choice: '', starting: null, editRelay: false, edit: {}, pulling: false, planSent: null, pushBusy: false };
+
+const feedsOn = () => !PAY_ONLY && !!S && !!S.feeds && !!S.feeds.relay;
+/* Put away for now: Enable Banking, which the relay is written for, reaches no
+   UK banks. Settings shows the card only once a relay is set, or with ?feeds
+   on the app's address to set one up. */
+const feedsShown = () => feedsOn() || /[?&]feeds(?:[=&]|$)/.test(location.search);
+function feedLinked(slot) { return feedsOn() && isObj(S.feeds[slot]) ? S.feeds[slot] : null; }
+const feedBank = slot => (feedLinked(slot) || {}).bank || FEED_SLOTS[slot].fallback;
+const feedAcc = x => x.accounts.find(a => a.uid === x.account) || x.accounts[0];
+const feedGone = e => !!e && (e.status === 410 || FEED_GONE.includes(e.code));
+const feedBusyErr = e => !!e && (e.status === 429 || e.code === 'ASPSP_RATE_LIMIT_EXCEEDED');
+
+/* ---------- saving without an undo step ----------
+   Links, and when each was last read, are settings: they are saved, but
+   kept out of undo, the same way a downloaded backup is. */
+function quietSave() { save(); historyMark(); }
+/* A figure the bank moved is an edit like any other, and can be undone. */
+function feedCommit(label) {
+  const json = historyPush(label);
+  save(json);
+  const t = $('#toast'); if (t && t.querySelector('button')) t.classList.remove('show');
+  softRender();
+}
+/* Something the app did on its own redraws the screen, and a redraw while a
+   box is being typed in would throw the typing away, or shut a choice list
+   that is open. So it waits until the box is left. */
+let feedRedrawLater = false;
+const midEdit = () => { const el = document.activeElement, v = $('#view');
+  return !!el && !!v && v.contains(el) && (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable
+    || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type))); };
+function softRender() { if (midEdit()) { feedRedrawLater = true; return; } feedRedrawLater = false; render(); }
+document.addEventListener('focusout', () => {
+  if (feedRedrawLater) setTimeout(() => { if (feedRedrawLater && !midEdit()) { feedRedrawLater = false; render(); } }, 0);
+}, true);
+
+/* ---------- the relay ---------- */
+function feedErr(code, message, status) { const e = new Error(message); e.code = code; e.status = status || 0; return e; }
+async function relay(path, { method = 'GET', body } = {}) {
+  const base = S && S.feeds && S.feeds.relay;
+  if (!base) throw feedErr('NO_RELAY', 'There is no relay address yet.');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), FEED_TIMEOUT_MS);
+  let r, data = null;
+  try {
+    r = await fetch(base + path, { method, cache: 'no-store', signal: ctl.signal,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    try { data = await r.json(); } catch (e) { }
+  } catch (e) {
+    throw feedErr('OFFLINE', navigator.onLine === false ? 'There is no signal.' : 'The relay could not be reached.');
+  } finally { clearTimeout(t); }
+  if (!r.ok) throw feedErr(data && typeof data.error === 'string' ? data.error : 'HTTP_' + r.status,
+    data && typeof data.message === 'string' ? data.message : `The relay answered ${r.status}.`, r.status);
+  return data || {};
+}
+/* An address pasted in however it comes: with or without https://, with a
+   path or a slash on the end. The relay answers at the root of its address. */
+function cleanRelay(v) {
+  let s = String(v || '').trim();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return undefined;
+    if (!u.hostname.includes('.') && u.hostname !== 'localhost') return undefined;
+    return u.origin;
+  } catch (e) { return undefined; }
+}
+function feedErrText(slot, e) {
+  const bank = feedBank(slot);
+  if (!e) return '';
+  if (e.code === 'OFFLINE') return `${e.message} Showing the last figure.`;
+  if (feedGone(e)) return `The ${bank} link has ended. Connect it again.`;
+  if (feedBusyErr(e)) return `${bank} is limiting how often it can be read. Trying again in an hour.`;
+  if (e.code === 'RELAY_NOT_SET_UP') return `The relay is not set up yet: ${e.message}`;
+  if (e.code === 'WRONG_SITE') return 'The relay only answers another address: check APP_URL on it.';
+  return `${bank} didn't answer: ${e.message}`;
+}
+/* "09:14" today, "yesterday 18:02", "16 Dec 18:02" further back. */
+function feedWhen(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, hm = `${p(d.getHours())}:${p(d.getMinutes())}`, tod = C.today();
+  return day === tod ? hm : day === C.addDays(tod, -1) ? `yesterday ${hm}` : `${C.fmtDM(day)} ${hm}`;
+}
+
+/* ---------- reading ---------- */
+function feedWake(fromUser) {
+  if (!feedsOn() || document.hidden) return;
+  feedPlanSoon();
+  if (S.feeds.pending) { if (fromUser) feedRun.claimUntil = Date.now() + 3 * 60 * 1000; feedClaim(); }
+  Object.keys(FEED_SLOTS).forEach(k => {
+    const x = feedLinked(k);
+    if (!x || x.gone || feedRun.busy[k]) return;
+    const last = Math.max(feedRun.tried[k] || 0, x.at ? Date.parse(x.at) || 0 : 0);
+    if (Date.now() - last >= (feedRun.wait[k] || FEED_EVERY_MS)) feedRefresh(k);
+  });
+}
+async function feedRefresh(slot, byHand) {
+  const x = feedLinked(slot);
+  if (!x || feedRun.busy[slot]) return;
+  const acc = feedAcc(x);
+  feedRun.busy[slot] = true; feedRun.tried[slot] = Date.now(); feedRun.err[slot] = null; feedRun.wait[slot] = 0;
+  if (byHand) render();
+  try {
+    const r = await relay('/balances?account=' + encodeURIComponent(acc.uid));
+    const now = feedLinked(slot);
+    if (!now || now.session !== x.session || now.account !== acc.uid) return;      // changed while it was out
+    // a bank that does not say its overdraft limit: the one set here, which is the one the app adds back
+    const lim = acc.limit || C.num(S.money.overdraft);
+    const pick = FEED_SLOTS[slot].kind === 'card' ? C.feedOwed(r.balances, acc.limit) : C.feedBalance(r.balances, lim);
+    if (!pick) throw feedErr('NO_BALANCE', 'it sent no balance this app can use.');
+    pick.off = pick.how === 'less overdraft' ? Math.abs(lim) : 0;     // so the relay can read it the same way in the morning
+    /* The payments out, read along with it now and then. A bank that will not
+       give them still gives the balance, and they are tried again next time. */
+    let txns = null;
+    if (byHand || !now.txnAt || Date.now() - Date.parse(now.txnAt) >= FEED_TXN_MS) {
+      try {
+        const t = await relay(`/transactions?account=${encodeURIComponent(acc.uid)}&from=${C.addDays(C.today(), -FEED_TXN_DAYS)}`);
+        txns = (Array.isArray(t.transactions) ? t.transactions : []).map(feedSeenIn).filter(Boolean);
+      } catch (e) { if (feedGone(e)) throw e; }
+      if (feedLinked(slot) !== now) return;
+    }
+    feedApply(slot, now, pick, byHand, txns);
+    return true;
+  } catch (e) {
+    feedRun.err[slot] = e;
+    const now = feedLinked(slot);
+    if (now && now.session === x.session && feedGone(e) && !now.gone) { now.gone = true; quietSave(); }
+    if (feedBusyErr(e)) feedRun.wait[slot] = FEED_BUSY_MS;
+    if (byHand) toast(feedErrText(slot, e));
+  } finally {
+    feedRun.busy[slot] = false;
+    softRender();
+  }
+}
+/* The figure goes in the way a typed one does. The bank's balance is today's
+   reading, so it is stamped and logged even when it has not moved: that is
+   what tells the spending sums nothing has been spent. The card's goes in
+   unless a figure typed since is waiting for a payment to land. */
+function feedApply(slot, x, pick, byHand, txns) {
+  const m = S.money, tod = C.today();
+  if (!midEdit()) feedRun.edit[slot] = false;
+  x.figure = pick.amount; x.how = pick.how; x.type = pick.type || null; x.off = pick.off || 0; x.at = new Date().toISOString(); x.gone = false;
+  let label = null, ticked = [];
+  if (txns) { x.seen = txns.slice(0, FEED_SEEN_MAX); x.txnAt = x.at; }
+  if (slot === 'bank') {
+    const has = m.balance !== null && m.balance !== undefined && m.balance !== '';
+    /* The card paid with Pay now and the money not yet out of the bank: the
+       reading goes in, and the payment stays off on top of it. The card showing
+       the payment means it has left the bank too. */
+    const paying = m.payHold && C.feedPaying(m.payHold, pick.amount, tod) && !(feedLinked('amex') && !m.amexHold);
+    if (paying) {
+      if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod) {
+        m.balance = pick.amount; m.balanceOn = tod; logBalance(0);
+        label = `the balance from ${x.bank}`;
+      }
+    } else if (!has || C.r2(C.num(m.balance)) !== pick.amount || m.balanceOn !== tod || C.num(m.balanceAdj) || m.payHold) {
+      m.balance = pick.amount; balanceTyped();
+      label = `the balance from ${x.bank}`;
+    }
+    if (txns) ticked = feedTickBills(x, pick);
+    if (ticked.length) label = `ticking off ${ticked.map(t => t.name).join(', ')}`;
+  } else {
+    if (m.amexHold && !C.feedHeld(m.amexHold, pick.amount, tod)) { m.amexHold = null; label = `the card from ${x.bank}`; }
+    if (!m.amexHold && C.r2(C.num(m.amex)) !== pick.amount) { m.amex = pick.amount; m.amexUndo = null; label = `the card from ${x.bank}`; }
+  }
+  if (label) feedCommit(label); else { quietSave(); softRender(); }
+  if (ticked.length) toast(`${feedList(ticked.map(t => t.name))} ${ticked.length === 1 ? 'has' : 'have'} left ${x.bank}: ticked off`, UNDO);
+  else if (byHand === true) toast(label ? `Updated from ${x.bank}` : `Up to date with ${x.bank}`);
+}
+const feedList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+/* Bills still to come whose payment the bank shows has left: ticked off, the
+   same as ticking them by hand, on the day the payment went (see
+   C.feedMatchBills). Which payment was which bill is kept, so a bill can say
+   where it was seen, its payee is known next month, and the payment is not
+   counted as day-to-day spending. Pending payments count only when the
+   balance has them in it. */
+function feedTickBills(x, pick) {
+  const m = S.money, tod = C.today(), opt = flowOpt();
+  x.ticked = x.ticked || {}; x.refused = x.refused || [];
+  // one ticked off here and since taken back, by its tick or by Undo, is left alone from then on
+  Object.keys(x.ticked).forEach(k => { const [id, mk] = k.split('|'), b = m.bills.find(y => y.id === id);
+    if (b && b.gone && b.gone[mk]) return;
+    delete x.ticked[k];
+    if (b && !x.refused.includes(k)) x.refused.push(k);
+  });
+  x.refused = x.refused.slice(-FEED_REFUSED_MAX);
+  const events = C.billEvents(m, C.addDays(tod, -21), C.addDays(tod, 10), opt);
+  const prior = Object.values(x.ticked);
+  const r = C.feedMatchBills(events, x.seen, tod, { refused: x.refused, payees: x.payees, used: prior, pendingOK: pick.how !== 'booked' });
+  x.payees = r.payees;
+  x.seen.forEach(t => { t.b = r.bills[C.txnKey(t)] || (prior.includes(C.txnKey(t)) ? true : undefined); if (!t.b) delete t.b; });
+  // only the last three months of ticks are worth keeping
+  const keep = C.mkey(C.addMonths(tod, -3));
+  x.ticked = Object.fromEntries(Object.entries(x.ticked).filter(([k]) => k.split('|')[1] >= keep));
+  x.refused = x.refused.filter(k => k.split('|')[1] >= keep);
+  const done = [];
+  r.ticks.forEach(t => {
+    const b = m.bills.find(y => y.id === t.id);
+    if (!b) return;
+    if (!isObj(b.gone)) b.gone = {};
+    if (b.gone[t.mk]) return;
+    b.gone[t.mk] = t.on < C.addDays(tod, -14) ? C.addDays(tod, -14) : t.on;
+    x.ticked[t.id + '|' + t.mk] = t.key;
+    done.push(t);
+  });
+  return done;
+}
+/* A payment as the relay sends it, and as it is kept: short names, since a
+   few hundred of them go into every save. */
+function feedSeenIn(t) {
+  if (!isObj(t) || !C.isDate(t.date) || !(typeof t.amount === 'number' && t.amount > 0 && isFinite(t.amount))) return null;
+  if (t.currency && t.currency !== 'GBP') return null;
+  return { id: typeof t.id === 'string' ? t.id.slice(0, 80) : null, date: t.date, amount: C.r2(t.amount),
+    name: typeof t.name === 'string' ? t.name.slice(0, 120) : null, pending: !!t.pending };
+}
+const feedSeenShape = t => { const x = feedSeenIn(t); if (x && t.b) x.b = typeof t.b === 'string' ? t.b.slice(0, 60) : true; return x; };
+/* A card figure typed, or cleared with Pay now, while the card is linked:
+   it stands until the card shows the payment (see C.feedHeld). */
+function feedHoldCard() {
+  const x = feedLinked('amex');
+  S.money.amexHold = x && x.figure !== null && x.figure !== undefined ? { was: x.figure, on: C.today() } : null;
+}
+
+/* ---------- the morning summary ----------
+   A notification at 8am from the relay: what is safe to spend, and the bills
+   leaving that day and the next. The phone works the figures out, so it
+   hands the relay a short plan of them (C.runway's figure, the balance it
+   came from, pay day and the bills to come) whenever they change; in the
+   morning the relay moves the figure on by what the bank says has gone since
+   (relay/worker.js, morning()). It needs Web Push: on an iPhone, the app
+   added to the Home Screen and opened from there. */
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushIphoneTab = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+function feedPlan() {
+  const m = S.money, tod = C.today(), opt = flowOpt(), fl = C.runway(m, payCalcNow(), opt), x = feedLinked('bank');
+  // the relay may only read the bank for it if the balance here is the bank's own, as read today
+  const fromBank = !!x && !x.gone && !!x.type && x.figure !== null && C.r2(C.num(m.balance)) === x.figure && m.balanceOn === tod;
+  return { on: tod, payday: fl.to, pay: fl.net !== null && fl.net !== undefined ? C.r2(fl.net) : null,
+    safe: fl.hasBal ? C.r2(fl.safe) : null, bank: fl.hasBal ? C.r2(fl.start) : null,
+    account: fromBank ? feedAcc(x).uid : null, type: fromBank ? x.type : null, off: fromBank ? C.r2(x.off || 0) : 0,
+    hold: !!m.payHold || !!C.num(m.balanceAdj),
+    bills: C.billEvents(m, tod, C.addDays(fl.to, 1), opt).filter(e => !e.early).slice(0, 60).map(e => ({ d: e.date, n: e.name.slice(0, 40), a: C.r2(e.amount) })) };
+}
+let pushT = null;
+/* After any change, a moment later: the plan, if it has changed since it was last sent. */
+function feedPlanSoon() {
+  if (!feedsOn() || !S.feeds.push) return;
+  clearTimeout(pushT);
+  pushT = setTimeout(feedPlanSync, 2500);
+}
+async function feedPlanSync() {
+  const p = feedsOn() && S.feeds.push;
+  if (!p || p.lost) return;
+  const plan = feedPlan(), json = JSON.stringify(plan);
+  if (json === feedRun.planSent) return;
+  try {
+    await relay('/push/plan', { method: 'POST', body: { id: p.id, plan } });
+    feedRun.planSent = json;
+  } catch (e) {
+    if (e.code === 'PUSH_UNKNOWN' && S.feeds.push === p) { p.lost = true; quietSave(); softRender(); }
+  }
+}
+async function pushOn() {
+  if (!pushOK()) { toast(pushIphoneTab() ? 'Add the app to your Home Screen first, then turn this on from there' : 'This browser cannot show notifications'); return; }
+  feedRun.pushBusy = true; render();
+  try {
+    if ((await Notification.requestPermission()) !== 'granted') throw feedErr('DENIED', 'Notifications are turned off for this app in the phone’s settings.');
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r, no) => setTimeout(() => no(feedErr('NO_SW', 'The app is not installed properly: open it from its own address and try again.')), 8000))]);
+    const { key } = await relay('/push/key');
+    const old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe().catch(() => { });
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
+    const plan = feedPlan();
+    const r = await relay('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), app: location.origin + location.pathname, plan } });
+    S.feeds.push = { id: r.id, on: C.today() };
+    feedRun.planSent = JSON.stringify(plan);
+    quietSave();
+    toast(r.sent ? 'Morning summary on: one is on its way now' : 'Morning summary on');
+  } catch (e) {
+    toast(e.code === 'DENIED' || e.code === 'NO_SW' ? e.message : e.name === 'NotAllowedError' ? 'Notifications are turned off for this app in the phone’s settings.' : `That didn’t work: ${e.message}`);
+  } finally { feedRun.pushBusy = false; render(); }
+}
+async function pushOffNow() {
+  const p = S.feeds.push;
+  S.feeds.push = null; feedRun.planSent = null; quietSave(); render();
+  toast('Morning summary off');
+  if (p && !p.lost) relay('/push/unsubscribe', { method: 'POST', body: { id: p.id } }).catch(() => { });
+  try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { }
+}
+function pushRow() {
+  const p = S.feeds.push, busy = feedRun.pushBusy;
+  const sub = p ? (p.lost ? '<span class="neg">The relay has lost it (a new relay?): turn it on again.</span>' : 'On: at 8am each day, what is safe to spend and the bills due.')
+    : pushOK() ? 'A notification at 8am: what is safe to spend, and the bills leaving today and tomorrow.'
+    : pushIphoneTab() ? 'On an iPhone, add the app to your Home Screen (Share, then Add to Home Screen) and open it from there to turn this on.'
+    : 'This browser cannot show notifications.';
+  const btn = p && !p.lost ? `<button class="btn ghost sm" data-act="pushOff">Turn off</button>`
+    : pushOK() ? `<button class="btn sm" data-act="pushOn"${busy ? ' disabled' : ''}>${busy ? 'Turning on…' : p ? 'Turn on again' : 'Turn on'}</button>` : '';
+  return `<div class="row feedrow" id="pushrow"><i class="ico">${svg(ICONS.bell)}</i><div class="l"><b>Morning summary</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
+}
+
+/* ---------- pull to refresh ----------
+   On Home and Money, pulling down from the top reads every link again, the
+   way a bank's app does. A finger that starts anywhere but the very top of
+   the page, or while a box is being typed in, scrolls as normal. */
+const FEED_PULL_PX = 70;
+function feedPullable() {
+  return feedsOn() && (tab === 'home' || tab === 'money') && !midEdit() && !$('#dlg[open]') && !$('#lock:not([hidden])')
+    && Object.keys(FEED_SLOTS).some(k => feedLinked(k) && !feedLinked(k).gone);
+}
+async function feedPull() {
+  if (feedRun.pulling) return;
+  const slots = Object.keys(FEED_SLOTS).filter(k => feedLinked(k) && !feedLinked(k).gone);
+  if (!slots.length) return;
+  feedRun.pulling = true; feedPtr(1, true);
+  try {
+    const ok = await Promise.all(slots.map(k => feedRefresh(k, 'pull')));
+    // a toast with something to do in it (a bill ticked off, with Undo) is left showing
+    const t = $('#toast');
+    if (ok.every(Boolean) && !(t.classList.contains('show') && t.querySelector('button')))
+      toast(`Updated from ${feedList(slots.map(k => feedLinked(k) ? feedLinked(k).bank : FEED_SLOTS[k].fallback))}`);
+  } finally { feedRun.pulling = false; feedPtr(0); }
+}
+/* The round arrow that comes down with the finger, and spins while reading. */
+function feedPtr(f, spin) {
+  const el = $('#ptr');
+  if (!el) return;
+  el.classList.toggle('spin', !!spin);
+  el.classList.toggle('ready', f >= 1);
+  el.style.setProperty('--pull', Math.max(0, Math.min(f, 1.4)).toFixed(3));
+  el.hidden = !(f > 0 || spin);
+}
+(() => {
+  let y0 = null, dy = 0;
+  document.addEventListener('touchstart', e => {
+    y0 = null;
+    if (e.touches.length !== 1 || window.scrollY > 0 || feedRun.pulling || !feedPullable()) return;
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (window.scrollY > 0 || dy <= 0) { feedPtr(0); return; }
+    feedPtr(dy / FEED_PULL_PX);
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    const go = dy >= FEED_PULL_PX && window.scrollY <= 0;
+    y0 = null; dy = 0;
+    if (go) feedPull(); else feedPtr(0);
+  };
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', () => { y0 = null; dy = 0; if (!feedRun.pulling) feedPtr(0); }, { passive: true });
+})();
+
+/* ---------- linking ---------- */
+function feedState() {
+  const a = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function feedLoadBanks() {
+  if (feedRun.banks || feedRun.loadingBanks) return feedRun.banks;
+  feedRun.loadingBanks = true;
+  try { feedRun.banks = (await relay('/banks?country=GB')).banks || []; }
+  finally { feedRun.loadingBanks = false; }
+  return feedRun.banks;
+}
+async function feedStart(slot, name) {
+  if (feedRun.starting || !feedsOn()) return;
+  feedRun.starting = slot; feedRun.note[slot] = null; render();
+  try {
+    if (!name) {                                       // the card: whatever Enable Banking calls American Express here
+      const list = await feedLoadBanks();
+      const amex = list.find(b => /american express/i.test(b.name));
+      if (!amex) throw feedErr('NO_SUCH_BANK', 'Enable Banking does not list American Express for the UK right now.');
+      name = amex.name;
+    }
+    const state = feedState();
+    const r = await relay('/link', { method: 'POST', body: { name, country: 'GB', state, back: location.origin + location.pathname } });
+    if (!r.url) throw feedErr('NO_URL', 'The relay sent no address for the bank.');
+    S.feeds.pending = { slot, bank: name, state, url: r.url, at: new Date().toISOString() };
+    feedRun.picking = null;
+    quietSave();
+  } catch (e) {
+    feedRun.note[slot] = e.code === 'NO_SUCH_BANK' || e.code === 'NO_URL' ? e.message : feedErrText(slot, e);
+  } finally { feedRun.starting = null; render(); }
+}
+/* One try at collecting the link; while the app is in front, it keeps trying
+   for a few minutes after you come back to it. */
+async function feedClaim() {
+  const p = feedsOn() && S.feeds.pending;
+  clearTimeout(feedRun.claimT);
+  if (!p || feedRun.claiming || document.hidden) return;
+  if (!(Date.now() - Date.parse(p.at) < FEED_CLAIM_MS)) { S.feeds.pending = null; quietSave(); softRender(); return; }
+  feedRun.claiming = true;
+  let again = true;
+  try {
+    const r = await relay('/claim?state=' + encodeURIComponent(p.state));
+    if (!r.waiting) { feedTake(p, r); again = false; }
+  } catch (e) {
+    if (e.code === 'EXPIRED_LINK' && S.feeds.pending && S.feeds.pending.state === p.state) {
+      again = false; S.feeds.pending = null; feedRun.note[p.slot] = 'That link was not finished in time. Connect it again.';
+      quietSave(); softRender();
+    }
+  } finally {
+    feedRun.claiming = false;
+    if (again && Date.now() < feedRun.claimUntil) feedRun.claimT = setTimeout(feedClaim, FEED_POLL_MS);
+  }
+}
+function feedTake(p, r) {
+  if (!S.feeds.pending || S.feeds.pending.state !== p.state) return;       // cancelled while it was out
+  const slot = p.slot;
+  S.feeds.pending = null;
+  const accounts = (Array.isArray(r.accounts) ? r.accounts : []).filter(a => isObj(a) && typeof a.uid === 'string' && a.uid).map(feedAccShape);
+  if (r.error || !r.session || !accounts.length) {
+    feedRun.note[slot] = r.error ? `${p.bank} didn't link: ${r.message || r.error}.`
+      : 'Linked, but no accounts came back. Enable Banking only passes on accounts added to your application in its control panel: add this one there, then connect again.';
+    quietSave(); softRender(); return;
+  }
+  const old = S.feeds[slot], bank = typeof r.bank === 'string' && r.bank ? r.bank : p.bank;
+  S.feeds[slot] = { bank, session: String(r.session), until: typeof r.until === 'string' ? r.until : null, accounts,
+    account: C.feedAccount(accounts, FEED_SLOTS[slot].kind).uid, at: null, figure: null, how: null, gone: false };
+  feedRun.err[slot] = null; feedRun.tried[slot] = 0; feedRun.wait[slot] = 0; feedRun.note[slot] = null;
+  // the link this replaces is ended at the bank too, rather than left to run out
+  if (old && old.session && old.session !== r.session) relay('/unlink', { method: 'POST', body: { session: old.session } }).catch(() => { });
+  quietSave();
+  toast(`${bank} linked`);
+  feedRefresh(slot);
+}
+const feedAccShape = a => ({ uid: a.uid, label: typeof a.label === 'string' ? a.label.slice(0, 60) : null, type: typeof a.type === 'string' ? a.type : null,
+  currency: typeof a.currency === 'string' ? a.currency : null, ends: typeof a.ends === 'string' ? a.ends.slice(-4) : null,
+  limit: typeof a.limit === 'number' && isFinite(a.limit) ? a.limit : null });
+async function feedCheck() {
+  if (!feedsOn() || feedRun.checking) return;
+  feedRun.checking = true; feedRun.health = null; softRender();
+  try {
+    const h = await relay('/health');
+    const bad = (h.checks || []).find(c => !c.ok);
+    feedRun.health = { ok: !!h.ok, text: h.ok ? 'Ready' : bad ? bad.text : 'Not set up yet' };
+  } catch (e) {
+    feedRun.health = { ok: false, text: e.code === 'OFFLINE' ? 'Could not reach it: check the address' : e.message };
+  } finally { feedRun.checking = false; softRender(); }
+}
+/* A backup restored keeps this phone's own links and relay, and only fills
+   in what this phone has not got. */
+function feedsKeep(incoming, mine) {
+  if (!isObj(mine)) return incoming;
+  const out = isObj(incoming) ? incoming : {};
+  if (mine.relay) out.relay = mine.relay;
+  Object.keys(FEED_SLOTS).forEach(k => { if (isObj(mine[k])) out[k] = mine[k]; });
+  if (mine.pending) out.pending = mine.pending;
+  out.push = mine.push || null;                       // a phone's notifications are its own
+  return out;
+}
+
+/* ---------- what the screens show ---------- */
+/* Settings: the relay, and a row for each link. */
+function feedsCard() {
+  if (PAY_ONLY || !feedsShown()) return '';
+  const f = S.feeds;
+  let h = `<div class="card" id="feeds"><h2>Bank feeds<span class="hint">${feedsOn() && (f.bank || f.amex) ? 'on' : 'off'}</span></h2>
+    <div class="muted">Your bank balance and your American Express card, read from the banks through open banking, so they keep themselves up to date.</div>`;
+  if (!f.relay || feedRun.editRelay) {
+    h += `<div class="grid2 mt12"><div class="full">${field('Relay address', `<input type="url" id="fb_relay" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://decs-bank.you.workers.dev" value="${esc(f.relay || '')}">`)}</div></div>
+      ${f.relay ? `<div class="btnrow"><button class="btn ghost sm" data-act="feedRelayDone">Keep ${esc(f.relay.replace(/^https?:\/\//, ''))}</button></div>` : ''}
+      ${detailsBlock('feedsetup', 'Setting it up, once', `<div class="note">The app can't reach the banks on its own, so it goes through a small relay of your own: free, and set up once, on a computer, in about twenty minutes.
+        <ol class="steps"><li>At <b>enablebanking.com</b>, sign in and register a <b>Production</b> application. It downloads a <b>.pem</b> key file named after its ID.</li>
+        <li>In Enable Banking's control panel, link your own current account and American Express card to it. That turns it on for your accounts only, free.</li>
+        <li>At <b>cloudflare.com</b>, make a Worker, paste in <b>relay/worker.js</b> from this app's code, and give it the ID, the key, and a KV store called <b>LINKS</b>.</li>
+        <li>Add the Worker's address with <b>/callback</b> on the end to the application's redirect addresses, then paste the Worker's address here.</li></ol>
+        Every click is in <a href="https://github.com/Deccyf/Decs-app/blob/main/relay/README.md" target="_blank" rel="noopener">the setup guide</a>. Open the Worker's address in a browser at any point and it says what is still missing.</div>`)}`;
+    return h + '</div>';
+  }
+  const hl = feedRun.checking ? 'Checking…' : feedRun.health ? feedRun.health.text : '';
+  h += `<div class="row"><div class="l"><b>Relay</b><small>${esc(f.relay.replace(/^https?:\/\//, ''))}${hl ? ` · <span class="${feedRun.health && !feedRun.health.ok ? 'neg' : ''}">${esc(hl)}</span>` : ''}</small></div>
+      <div class="btnrow end"><button class="btn ghost sm" data-act="feedCheck">Check</button><button class="btn ghost sm" data-act="feedRelayEdit">Change</button></div></div>`;
+  h += Object.keys(FEED_SLOTS).map(feedRow).join('') + pushRow() + feedManage();
+  h += howTo('feeds', `Each is read when you open the app or come back to it, and at most every 15 minutes while it is open, or whenever you tap Refresh. The bank's figure goes in as if you had typed it: dated today and logged, so the spending sums work from it too. Where the bank's available balance has your overdraft in it, the overdraft is taken off, since the app adds that itself.
+    The card's figure goes in the same way. Type a card figure, or tap Pay now, and yours stands until American Express shows the payment (it usually takes a day or two), for up to ${C.FEED_HOLD_DAYS} days. After Pay now the payment also stays off your bank balance until the bank shows it leaving, for up to the same ${C.FEED_HOLD_DAYS} days.
+    The morning summary comes from your relay: each time the figures change, the app hands it what is safe to spend, the balance it came from, pay day and the bills to come (names, dates and amounts), and at 8am it reads the bank once and sends the notification. That plan is kept in your relay's storage, in your own Cloudflare account.
+    A link lasts as long as the bank allows, usually 90 or 180 days, and Home says when one is about to end. The links go into backups along with everything else, so keep a backup file as safe as the figures in it, and disconnect here if one goes astray.`);
+  return h + '</div>';
+}
+/* One block for each link: what it is, how it stands, and the one thing to
+   do about it. Choosing another account and disconnecting are folded below. */
+function feedRow(slot) {
+  const f = S.feeds, def = FEED_SLOTS[slot], x = feedLinked(slot), p = f.pending && f.pending.slot === slot ? f.pending : null;
+  const note = feedRun.note[slot] ? `<div class="banner mt8">${esc(feedRun.note[slot])}</div>` : '';
+  const block = inner => `<div class="feedslot" data-slot="${slot}">${inner}${note}</div>`;
+  const head = (name, sub, btn) => `<div class="row feedrow" data-slot="${slot}"><i class="ico">${svg(slot === 'amex' ? ICONS.card : ICONS.bank)}</i><div class="l"><b>${esc(name)}</b><small>${sub}</small></div>${btn ? `<div class="btnrow end">${btn}</div>` : ''}</div>`;
+  const starting = feedRun.starting === slot;
+  if (p) return block(head(def.name, `Waiting for ${esc(p.bank)}: approve it there, then come back here.`)
+    + `<div class="btnrow"><a class="btn teal" href="${esc(p.url)}" target="_blank" rel="noopener" data-act="feedGo">Go to ${esc(p.bank)}</a>
+      <button class="btn ghost" data-act="feedCancel">Cancel</button></div>`);
+  if (!x && feedRun.picking === slot) {
+    const list = feedRun.banks || [];
+    return block(head(def.name, 'Choose your bank, then approve it there.')
+      + (!feedRun.banks ? '<div class="muted">Getting the list of banks…</div>' : `<div class="field"><label for="fb_pick">Your bank</label><select id="fb_pick">
+        <option value="">Choose…</option>${list.map(b => `<option${b.name === feedRun.choice ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>`)
+      + `<div class="btnrow"><button class="btn" data-act="feedConnect" data-slot="${slot}"${starting || !feedRun.banks ? ' disabled' : ''}>${starting ? 'Starting…' : 'Connect'}</button>
+        <button class="btn ghost" data-act="feedPickOff">Cancel</button></div>`);
+  }
+  if (!x) return block(head(def.name, `Not linked: ${slot === 'bank' ? 'the balance is typed' : 'the card is typed'}`,
+    `<button class="btn sm" data-act="${slot === 'bank' ? 'feedPick' : 'feedConnect'}" data-slot="${slot}"${starting ? ' disabled' : ''}>${starting ? 'Starting…' : slot === 'bank' ? 'Connect your bank' : 'Connect'}</button>`));
+  const acc = feedAcc(x), left = C.feedEnds(x.until, C.today()), busy = !!feedRun.busy[slot], err = feedRun.err[slot];
+  const status = busy ? 'Updating…' : x.gone ? 'The link has ended' : err ? feedErrText(slot, err)
+    : x.at ? `${C.gbp(x.figure)} at ${feedWhen(x.at)}` : 'Not read yet';
+  return block(head(x.bank, `${esc(feedAccName(acc))} · <span class="${x.gone || (err && !busy) ? 'neg' : ''}">${esc(status)}</span>${
+      left !== null && !x.gone ? ` · ${left < 0 ? 'ended' : 'until'} ${esc(C.fmtD(x.until.slice(0, 10)))}` : ''}`,
+    x.gone || (left !== null && left <= 7)
+      ? `<button class="btn sm" data-act="feedConnect" data-slot="${slot}" data-bank="${esc(x.bank)}"${starting ? ' disabled' : ''}>${starting ? 'Starting…' : 'Connect again'}</button>`
+      : `<button class="btn ghost sm" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`));
+}
+const feedAccName = a => `${a.label || (a.type === 'CARD' ? 'Card' : a.type === 'SVGS' ? 'Savings' : 'Account')}${a.ends ? ' ••' + a.ends : ''}`;
+/* Set once and left: another account on the same link, or the link taken off. */
+function feedManage() {
+  const linked = Object.keys(FEED_SLOTS).filter(k => isObj(S.feeds[k]));
+  if (!linked.length) return '';
+  return detailsBlock('feedmanage', 'Change account or disconnect', linked.map(k => { const x = S.feeds[k];
+    return `<div class="feedslot">${x.accounts.length > 1 ? `<div class="field mt8"><label for="fb_acc_${k}">${esc(x.bank)}: account to read</label><select id="fb_acc_${k}" data-feed-account="${k}">${x.accounts.map(a =>
+      `<option value="${esc(a.uid)}"${a.uid === x.account ? ' selected' : ''}>${esc(feedAccName(a))}</option>`).join('')}</select></div>` : ''}
+      <div class="btnrow"><button class="btn danger sm" data-act="feedDrop" data-slot="${k}">Disconnect ${esc(x.bank)}</button></div></div>`; }).join('')
+    + '<div class="note">Disconnecting ends the link at the bank too. The figures stay as they are, and go back to being typed.</div>');
+}
+/* Money: a figure the bank fills in is shown, not offered as a box to type
+   in, since it keeps itself up to date. Edit opens the box for the times it
+   is wrong; Done folds it away again. */
+function feedFigure(slot, label, shown, box) {
+  if (PAY_ONLY || !feedLinked(slot)) return box;
+  if (feedRun.edit[slot]) return box + `<div class="btnrow end"><button class="linkbtn" data-act="feedEditDone" data-slot="${slot}">Done</button></div>`;
+  return `<div class="readrow${slot === 'bank' ? ' mt12' : ''}" data-slot="${slot}"><div class="l"><small>${esc(label)}</small><b>${shown}</b></div>
+    <button class="linkbtn" data-act="feedEdit" data-slot="${slot}" aria-label="Edit ${esc(label.toLowerCase())}">Edit</button></div>`;
+}
+/* Money: under the figure the link fills in, where it came from and when. */
+function feedLine(slot) {
+  if (PAY_ONLY) return '';
+  const x = feedLinked(slot);
+  if (!x) return slot === 'bank' ? `<div class="feedline"><span>Typed by you.</span><button class="linkbtn" data-act="tab" data-tab="settings">Read it from your bank</button></div>` : '';
+  const busy = !!feedRun.busy[slot], err = feedRun.err[slot];
+  const text = busy ? `Updating from ${x.bank}…` : x.gone ? `The ${x.bank} link has ended.` : err ? feedErrText(slot, err)
+    : x.at ? `From ${x.bank} at ${feedWhen(x.at)}.` : `Linked to ${x.bank}.`;
+  const held = slot === 'amex' ? S.money.amexHold : S.money.payHold;
+  return `<div class="feedline${x.gone || (err && !busy) ? ' bad' : ''}" data-slot="${slot}"><span>${esc(text)}${!held ? ''
+    : slot === 'amex' ? ` Yours is kept until ${esc(x.bank)} shows the payment, at most until ${esc(C.fmtDM(C.addDays(held.on, C.FEED_HOLD_DAYS)))}.`
+    : ` The ${C.gbp(held.amt)} paid to the card stays off until ${esc(x.bank)} shows it, at most until ${esc(C.fmtDM(C.addDays(held.on, C.FEED_HOLD_DAYS)))}.`}</span>${x.gone
+    ? '<button class="linkbtn" data-act="tab" data-tab="settings">Connect again</button>'
+    : `<button class="linkbtn" data-act="feedRefresh" data-slot="${slot}"${busy ? ' disabled' : ''}>Refresh</button>`}</div>`;
+}
+/* Money: where the money went since pay day, from the payments the bank and
+   the card have shown, bills and paying off the card left out. */
+function feedWentCard(p) {
+  if (PAY_ONLY) return '';
+  const links = ['bank', 'amex'].map(feedLinked).filter(x => x && x.seen && x.seen.length);
+  if (!links.length) return '';
+  const tod = C.today();
+  const paid = ((p && (p.allRows || p.rows)) || []).map(r => r.payday).filter(d => C.isDate(d) && d <= tod).sort().pop();
+  const from = paid && paid >= C.addDays(tod, -(FEED_TXN_DAYS - 1)) ? paid : C.addDays(tod, -30);
+  const all = [].concat(...links.map(x => x.seen)), skip = {};
+  all.forEach(t => { if (t.b) skip[C.txnKey(t)] = 1; });
+  const r = C.feedPlaces(all, from, tod, skip);
+  const recent = all.filter(t => t.date >= from).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25);
+  const row = g => `<div class="row"><div class="l"><b>${esc(g.name)}</b><small>${g.count} payment${g.count === 1 ? '' : 's'} · last ${esc(C.fmtDM(g.last))}</small></div><div class="num">${C.gbp(g.total)}</div></div>`;
+  return `<div class="card" id="went"><h2>Where it went<span class="hint">since ${esc(paid === from ? 'pay day' : C.fmtDM(from))}</span></h2>
+    ${r.count ? `<div class="flowhero"><div><div class="amt">${pence(C.gbp(r.total))}</div><div class="muted small">on ${r.count} payment${r.count === 1 ? '' : 's'} besides your bills, since ${esc(C.fmtDM(from))}</div></div></div>
+    <div class="places">${r.places.slice(0, 6).map(row).join('')}</div>
+    ${r.places.length > 6 ? detailsBlock('places', `${r.places.length - 6} more place${r.places.length - 6 === 1 ? '' : 's'}`, r.places.slice(6).map(row).join('')) : ''}`
+    : `<div class="muted">Nothing has left besides your bills since ${esc(C.fmtDM(from))}.</div>`}
+    ${detailsBlock('recent', 'Latest payments', `<div class="ledger">${recent.map(t => `<div class="lrow${t.b ? ' gone' : ''}"><div class="ld"><span>${esc(C.DOW[C.dow(t.date)])}</span>${+t.date.slice(8)}</div>
+      <div class="ln"><b>${esc(C.txnName(t.name))}</b><small>${t.b ? `bill${typeof t.b === 'string' ? ': ' + esc(t.b) : ''}` : ''}${t.pending ? `<span class="moved">pending</span>` : ''}</small></div><div class="lv">-${C.gbp(t.amount)}</div></div>`).join('')}</div>`)}
+    <div class="note">From the payments ${esc(links.map(x => x.bank).join(' and '))} ${links.length > 1 ? 'show' : 'shows'}, read at most once an hour. Bills and paying off the card are left out.</div></div>`;
+}
+/* Home: a link that has ended, or is about to. */
+function feedNudges(tod) {
+  const out = [];
+  if (!feedsOn()) return out;
+  Object.keys(FEED_SLOTS).forEach(k => {
+    const x = feedLinked(k); if (!x) return;
+    const left = C.feedEnds(x.until, tod), what = FEED_SLOTS[k].figure;
+    if (x.gone || (left !== null && left < 0)) out.push(['bad', `<b>The ${esc(x.bank)} link has ended.</b> ${what} has stopped updating — connect it again.`, 'settings']);
+    else if (left !== null && left <= 7) out.push(['', `<b>The ${esc(x.bank)} link ends ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}.</b> Connect it again to keep ${what.toLowerCase()} updating.`, 'settings']);
+  });
+  return out;
+}
+
+/* ---------- what the buttons do ---------- */
+const FEED_ACTIONS = {
+  feedRefresh(d) { feedRefresh(d.slot, true); },
+  feedEdit(d) {
+    feedRun.edit[d.slot] = true; render();
+    const el = $(`[data-set="money.${d.slot === 'bank' ? 'balance' : 'amex'}"]`);
+    if (el) { el.focus(); if (el.select) el.select(); }
+  },
+  feedEditDone(d) { feedRun.edit[d.slot] = false; render(); },
+  pushOn() { pushOn(); },
+  pushOff() { pushOffNow(); },
+  feedCheck() { feedCheck(); },
+  feedRelayEdit() { feedRun.editRelay = true; render(); const el = $('#fb_relay'); if (el) el.focus(); },
+  feedRelayDone() { feedRun.editRelay = false; render(); },
+  async feedPick(d) {
+    feedRun.picking = d.slot; feedRun.note[d.slot] = null; render();
+    try { await feedLoadBanks(); } catch (e) { feedRun.picking = null; feedRun.note[d.slot] = feedErrText(d.slot, e); }
+    render();
+  },
+  feedPickOff() { feedRun.picking = null; render(); },
+  feedConnect(d) {
+    if (d.bank) { feedStart(d.slot, d.bank); return; }            // connecting again: the same bank
+    if (d.slot === 'amex') { feedStart('amex', null); return; }
+    const name = feedRun.choice || ($('#fb_pick') && $('#fb_pick').value);
+    if (!name) { toast('Choose your bank first'); return; }
+    feedStart(d.slot, name);
+  },
+  feedGo() { feedRun.claimUntil = Date.now() + 10 * 60 * 1000; setTimeout(feedClaim, FEED_POLL_MS); },   // the link opens on its own
+  feedCancel() { S.feeds.pending = null; quietSave(); render(); },
+  async feedDrop(d) {
+    const x = S.feeds[d.slot];
+    if (!x) return;
+    if (!await confirmDlg(`Disconnect ${x.bank}?`, `${esc(FEED_SLOTS[d.slot].figure)} stops updating on its own and goes back to being typed. The figures stay as they are.`, 'Disconnect')) return;
+    if (S.feeds[d.slot] !== x) return;
+    S.feeds[d.slot] = null; feedRun.err[d.slot] = null;
+    if (d.slot === 'amex') S.money.amexHold = null;
+    if (d.slot === 'bank') S.money.payHold = null;     // typed from here on: the payment stays off until the next balance typed
+    quietSave(); render();
+    toast(`${x.bank} disconnected`);
+    relay('/unlink', { method: 'POST', body: { session: x.session } }).catch(() => { });
+  },
+};
+/* The boxes in the Bank feeds card, which are settings rather than figures. */
+function feedChanged(el) {
+  if (el.id === 'fb_pick') { feedRun.choice = el.value; return true; }
+  if (el.id === 'fb_relay') {
+    const v = cleanRelay(el.value);
+    if (v === undefined) { toast("That isn't a web address starting https://"); render(); return true; }
+    S.feeds.relay = v; feedRun.editRelay = false; feedRun.health = null; feedRun.banks = null;
+    quietSave(); render();
+    if (v) feedCheck();
+    return true;
+  }
+  if (el.dataset.feedAccount) {
+    const x = S.feeds[el.dataset.feedAccount];
+    if (!x || !x.accounts.some(a => a.uid === el.value)) return true;
+    x.account = el.value; x.at = null; x.figure = null;
+    quietSave(); feedRefresh(el.dataset.feedAccount, true);
+    return true;
+  }
+  return false;
+}
 /* ===== events =====
    Everything typed or pressed comes through here: a button names what it does
    in data-act, a box names what it edits in data-set. The actions themselves
@@ -3787,7 +4990,7 @@ const APP_ACTIONS = {
     commit('flipping the sign');
   },
 };
-const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, MORE_ACTIONS, SETTINGS_ACTIONS);
+const ACTIONS = Object.assign(Object.create(null), APP_ACTIONS, PAY_ACTIONS, MONEY_ACTIONS, LISTS_ACTIONS, WIFI_ACTIONS, GAMES_ACTIONS, MORE_ACTIONS, SETTINGS_ACTIONS, FEED_ACTIONS);
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, d = t.dataset;
@@ -3832,6 +5035,7 @@ document.addEventListener('focusout', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'importFile') { if (el.files[0]) importBackup(el.files[0]); el.value = ''; return; }
+  if (feedChanged(el)) return;                         // the Bank feeds card: settings, not figures
   if (isDateBox(el) && dateKeys === el) { dateWaiting = el; return; }      // still being typed: see above
   if (el.dataset.hours) {
     // a lone "-" or "1e" reads as an empty box: that is not the same as clearing it, and must not wipe the hours
@@ -3883,7 +5087,8 @@ document.addEventListener('change', e => {
       if (now.carried && !(dt[2] === 'apr' && now.noRate)) { dtd.balance = now.balance; dtd.balanceOn = C.today(); } }
     setPath(S, el.dataset.set, val);
     if (el.dataset.set === 'money.balance') balanceTyped();        // stamped, so a stale figure is obvious
-    if (el.dataset.set === 'money.amex') S.money.amexUndo = null;
+    // a card figure typed while the card is linked stands until the card shows the payment
+    if (el.dataset.set === 'money.amex') { S.money.amexUndo = null; feedHoldCard(); }
     // saying when a bill changes price is knowing its price now: the first check is next time round
     const rv = el.dataset.set.match(/^money\.bills\.(\d+)\.review$/);
     if (rv && S.money.bills[+rv[1]]) S.money.bills[+rv[1]].reviewedOn = C.mkey(C.today());
@@ -3943,9 +5148,12 @@ document.addEventListener('visibilitychange', () => {
   if (pinIsSet() && hiddenAt && Date.now() - hiddenAt > AUTOLOCK_MS) { location.reload(); return; }
   document.body.classList.remove('veiled');
   dayWatch();
+  feedWake(true);                                      // back from the bank's page, or just back: read what is due
 });
 addEventListener('focus', dayWatch);
+addEventListener('focus', () => feedWake(true));
 setInterval(dayWatch, 60000);
+setInterval(() => feedWake(false), 60000);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); drawChart(); } });
 
 /* ---------- boot ---------- */
@@ -3983,7 +5191,9 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
   if (PAY_ONLY) { tab = 'pay'; $('#tabs').closest('nav').style.display = 'none'; document.body.classList.add('notabs'); }
   lastDay = C.today();
   render(false);
+  feedWake(true);                                      // the bank and the card, if they are linked
   askPersist().then(v => { if (v !== null && tab === 'settings') render(); });
+  bioAvailable().then(v => { if (v && tab === 'settings') render(); });   // whether Face ID can be offered
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();
 </script>

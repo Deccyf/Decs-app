@@ -7,6 +7,7 @@ function settingsView() {
   h += `<div class="card"><h2>Appearance</h2>
       ${segment('theme', theme, [{ v: 'auto', l: 'Auto' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }])}
       <div class="note">Auto follows your phone's own light or dark setting.</div></div>`;
+  h += feedsCard();
   h += pinCard();
   h += backupCard('Backup', 'A backup is plain JSON: restore it on any phone, or keep it as insurance against the browser clearing its storage.');
   h += aboutCard();
@@ -21,6 +22,8 @@ function pinCard() {
       <div class="btnrow end">${pinIsSet()
         ? '<button class="btn ghost sm" data-act="changePin">Change</button><button class="btn danger sm" data-act="clearPin">Turn off</button>'
         : '<button class="btn sm" data-act="setPin">Set a PIN</button>'}</div></div>
+    ${pinIsSet() && bioAvail ? `<div class="row"><div class="l"><b>Unlock with ${esc(bioName())}</b><small>${bioRec() ? 'On: one look or touch opens the app. The PIN still works.' : 'Off: the PIN is typed each time.'}</small></div>
+      <div class="btnrow end">${bioRec() ? '<button class="btn ghost sm" data-act="bioOff">Turn off</button>' : '<button class="btn sm" data-act="bioSetup">Turn on</button>'}</div></div>` : ''}
     <div class="note">${pinIsSet()
       ? 'A downloaded or copied backup is <b>not</b> encrypted, so it can be restored on a new phone. Keep it somewhere safe. Changing or turning off the PIN asks for the one you use now, and the figures are covered when the app goes to the background.'
       : 'Encrypts everything stored on this device with a PIN only you know. If you forget it the data cannot be recovered, so a backup is downloaded first.'}</div></div>`;
@@ -73,7 +76,8 @@ function importBackup(file) {
       if (!o || typeof o !== 'object' || !o.pay || !o.money) throw new Error('not a backup');
       // shaped on its way in, and only then put in place: a file that will not take shape changes nothing
       const was = S;
-      try { S = o; normalize(); } catch (err) { S = was; throw err; }
+      // this phone's bank links and relay stay: a backup only fills in what it has not got
+      try { S = o; S.feeds = feedsKeep(o.feeds, was.feeds); normalize(); } catch (err) { S = was; throw err; }
       commit('restoring the backup'); toast('Backup restored', UNDO);
     } catch (e) { toast("That file isn't a backup from this app"); }
   };
@@ -87,18 +91,25 @@ const SETTINGS_ACTIONS = {
   setPin() { setPin(); },
   changePin() { changePin(); },
   clearPin() { clearPin(); },
+  bioSetup() { bioSetup(); },
+  bioOff() { bioOff(); },
   async forgotPin() {
     const yes = await dialog({ title: 'There is no way back in',
       body: 'The figures on this device are encrypted with your PIN and cannot be recovered without it. You can clear this device and restore a backup instead — everything in the backup comes back.',
       ok: 'Clear and start again', danger: true });
     if (!yes) return;
     try { localStorage.removeItem(KEY); } catch (e) { }
+    bioDrop();
     location.reload();
   },
   import() { $('#importFile').click(); },
   export() { exportBackup(); },
-  async reset() { if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
-      SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.', 'Yes, clear it')) {
-      S = clone(SEED); normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
+  async reset() {
+    const linked = !PAY_ONLY && S.feeds && (S.feeds.bank || S.feeds.amex);
+    if (await confirmDlg(SEED.generic ? 'Clear everything on this device?' : 'Reset to the spreadsheet data?',
+      (SEED.generic ? 'Restore a backup to get it back.' : 'Your changes on this device will be lost.') + (linked ? ' Your bank feeds stay linked: disconnect them under Bank feeds.' : ''), 'Yes, clear it')) {
+      // like the theme and the PIN, the bank links belong to the phone rather than the figures
+      const feeds = S.feeds;
+      S = clone(SEED); S.feeds = feeds; normalize(); commit('the reset'); toast(SEED.generic ? 'Cleared' : 'Reset to spreadsheet data', UNDO); }
   },
 };
