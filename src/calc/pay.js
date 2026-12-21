@@ -363,6 +363,28 @@
     return out;
   }
 
+  /* A payslip that comes in more or less than the projection by about one
+     after-tax line usually means that line: a scheme that has finished but is
+     still on the list, or one still being taken after the date it was meant
+     to stop. After-tax lines come off pound for pound, so the difference is
+     the line itself, give or take a last odd few pence. Anything else is more
+     likely the hours, and this says nothing. */
+  function payslipHint(p, r) {
+    if (!r || r.diff === null || r.diff === undefined || Math.abs(r.diff) < 1) return null;
+    const last = addDays(r.start, 27);
+    let best = null;
+    (p.fixed || []).forEach(it => {
+      if (!it || it.treatment !== 'After-tax' || !(num(it.amount) > 0)) return;
+      const a = it.from && it.from > r.start ? it.from : r.start, b = it.to && it.to < last ? it.to : last;
+      const charged = a <= b ? r2(num(it.amount) * (daysBetween(a, b) + 1) / 28) : 0;
+      // more on the payslip: a line counted here may not have been taken; less: the part left out may have been
+      const amount = r.diff > 0 ? charged : r2(num(it.amount) - charged);
+      const off = amount ? Math.abs(Math.abs(r.diff) - amount) : Infinity;
+      if (off <= 0.25 && (!best || off < best.off)) best = { name: String(it.name || '').trim() || 'an after-tax item', amount, off };
+    });
+    return best && { name: best.name, amount: best.amount, stopped: r.diff > 0 };
+  }
+
   function payBefore(p, from, skipIdx) {
     const none = v => v === null || v === undefined || v === '';
     let salary = num(p.salary), london = num(p.london);

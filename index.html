@@ -1056,6 +1056,28 @@ const C = (() => {
     return out;
   }
 
+  /* A payslip that comes in more or less than the projection by about one
+     after-tax line usually means that line: a scheme that has finished but is
+     still on the list, or one still being taken after the date it was meant
+     to stop. After-tax lines come off pound for pound, so the difference is
+     the line itself, give or take a last odd few pence. Anything else is more
+     likely the hours, and this says nothing. */
+  function payslipHint(p, r) {
+    if (!r || r.diff === null || r.diff === undefined || Math.abs(r.diff) < 1) return null;
+    const last = addDays(r.start, 27);
+    let best = null;
+    (p.fixed || []).forEach(it => {
+      if (!it || it.treatment !== 'After-tax' || !(num(it.amount) > 0)) return;
+      const a = it.from && it.from > r.start ? it.from : r.start, b = it.to && it.to < last ? it.to : last;
+      const charged = a <= b ? r2(num(it.amount) * (daysBetween(a, b) + 1) / 28) : 0;
+      // more on the payslip: a line counted here may not have been taken; less: the part left out may have been
+      const amount = r.diff > 0 ? charged : r2(num(it.amount) - charged);
+      const off = amount ? Math.abs(Math.abs(r.diff) - amount) : Infinity;
+      if (off <= 0.25 && (!best || off < best.off)) best = { name: String(it.name || '').trim() || 'an after-tax item', amount, off };
+    });
+    return best && { name: best.name, amount: best.amount, stopped: r.diff > 0 };
+  }
+
   function payBefore(p, from, skipIdx) {
     const none = v => v === null || v === undefined || v === '';
     let salary = num(p.salary), london = num(p.london);
@@ -1613,7 +1635,7 @@ const C = (() => {
 
   return { r2, num, isDate, isMonth, addDays, addMonths, daysBetween, today, mkey, dow, fmtD, fmtDM, fmtDow, fmtM, fmtMs, ord, gbp, pct, rate,
     easter, bankHolidays, isBankHol, isWorkingDay, shiftDue, billDates, billEvents, runway, periodFlows,
-    payCalc, payBefore, monthPay, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW };
+    payCalc, payBefore, monthPay, payslipHint, moneyCalc, WEEKS_YEAR, weeksOf, baseHourly, debtPayoff, debtNow, priceHistory, savingsCalc, spendLog, collections, gamesStats, MON, DOW };
 })();
 /* ===== app: state, views, events =====
    What the app holds and how it is kept: the seed it starts from, the figures
@@ -2188,7 +2210,7 @@ const sel = (path, val, opts) => {
 const bar = (p, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, Math.round((p || 0) * 100)))}%"></i></div>`;
 /* A long explanation, folded: the screen says what something does in a line,
    and the why is a tap away. Open or shut, it stays as left while the app is open. */
-const howTo = (key, inner) => `<details class="how" data-key="how-${key}"${ui.open['how-' + key] ? ' open' : ''}><summary>How this works</summary><div class="note">${inner}</div></details>`;
+const howTo = (key, inner, label = 'How this works') => `<details class="how" data-key="how-${key}"${ui.open['how-' + key] ? ' open' : ''}><summary>${esc(label)}</summary><div class="note">${inner}</div></details>`;
 const detailsBlock = (key, title, inner) => `<details data-key="${key}"${ui.open[key] ? ' open' : ''}><summary>${esc(title)}</summary>${inner}</details>`;
 const segment = (act, val, opts) => `<div class="seg" role="group">${opts.map(o =>
   `<button data-act="${act}" data-v="${esc(o.v)}" aria-pressed="${o.v === val}">${esc(o.l)}</button>`).join('')}</div>`;
@@ -2549,7 +2571,9 @@ const resRow = (l, v, cls = '') => `<div class="r ${cls}"><span>${esc(l)}</span>
 function payslipCard(r) {
   return `<div class="card"><div class="eyebrow">${r.next ? 'Next pay day' : r.past ? 'Paid' : 'Pay day'}${r.next ? '<span class="tag">NEXT</span>' : ''}</div>
       <div class="payhead"><div class="big">${esc(C.fmtD(r.payday))}</div><div class="muted mono">${esc(C.fmtDM(r.start))} – ${esc(C.fmtDM(r.end))}</div></div>
-      <div class="hours">${stepper('Overtime hours', r.payday, 'ot', r.ot)}${stepper('Sunday hours', r.payday, 'sun', r.sun)}</div>
+      <div class="hours">${stepper('Overtime hours', r.payday, 'ot', r.ot)}${stepper(S.pay.sundayAtT ? 'Sunday hours' : SUN + ' hours', r.payday, 'sun', r.sun)}</div>
+      ${S.pay.sundayAtT ? '' : howTo('hours', `<b>Overtime hours:</b> add up every line on the payslip paid at time, the ones ending “@ T”. That is RDW, RDW Sunday, Overtime and Overtime Sun, and any of them with an A after it, minus any taken back.<br>
+        <b>${esc(SUN)} hours:</b> only the hours on the ${esc(SUN)} line. Sunday hours paid at time go in Overtime as well.`, 'Which hours go where')}
       <div class="results">
         ${resRow('Basic pay', C.gbp(r.basic))}${r.london ? resRow('London weighting', C.gbp(r.london)) : ''}${r.allow ? resRow('Allowances', C.gbp(r.allow)) : ''}
         ${resRow('Overtime pay', C.gbp(r.otPay))}${resRow(SUN, C.gbp(r.sunPay))}${r.backpay ? resRow('Backpay (estimate)', C.gbp(r.backpay)) : ''}${r.hpaPay ? resRow('EU Holiday Pay' + (S.pay.hpaHistory[String(+r.refYear - 1)] != null && S.pay.hpaHistory[String(+r.refYear - 1)] !== '' ? '' : ' (estimate)'), C.gbp(r.hpaPay)) : ''}${r.sacr ? resRow('Salary sacrifice', '-' + C.gbp(r.sacr)) : ''}
@@ -2559,6 +2583,12 @@ function payslipCard(r) {
         ${r.actual !== null ? resRow('Projected was', C.gbp(r.projected) + '<small>' + (
           !r.diff ? 'spot on' : C.gbp(Math.abs(r.diff)) + (r.diff > 0 ? ' under the payslip' : ' over the payslip')) + '</small>') : ''}
       </div>
+      ${(() => { const hint = r.actual !== null ? C.payslipHint(S.pay, r) : null;
+        // the likeliest reason for a payslip that is out, said where the difference is
+        return hint ? `<div class="note payhint">That is about the ${C.gbp(hint.amount)} for <b>${esc(hint.name)}</b>. ${hint.stopped
+          ? 'If it has stopped, give it an end date under <b>Every period</b> in the settings below.'
+          : 'If it is still being taken, change its dates under <b>Every period</b> in the settings below.'}</div>`
+          : r.diff !== null && Math.abs(r.diff) >= 1 ? `<div class="note payhint">Check the hours match the payslip.${S.pay.sundayAtT ? '' : ' <b>Which hours go where</b> above says which lines count.'}</div>` : ''; })()}
       <div class="grid2 mt12">${field('Payslip net pay', inp(`pay.actual.${r.payday}`, r.actual, 'number',
         `placeholder="${r.projected.toFixed(2)}"`))}</div>
       ${howTo('payslip', `Your payslip usually turns up a few days before the money does. ${PAY_ONLY

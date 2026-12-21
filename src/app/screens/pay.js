@@ -21,7 +21,9 @@ const resRow = (l, v, cls = '') => `<div class="r ${cls}"><span>${esc(l)}</span>
 function payslipCard(r) {
   return `<div class="card"><div class="eyebrow">${r.next ? 'Next pay day' : r.past ? 'Paid' : 'Pay day'}${r.next ? '<span class="tag">NEXT</span>' : ''}</div>
       <div class="payhead"><div class="big">${esc(C.fmtD(r.payday))}</div><div class="muted mono">${esc(C.fmtDM(r.start))} – ${esc(C.fmtDM(r.end))}</div></div>
-      <div class="hours">${stepper('Overtime hours', r.payday, 'ot', r.ot)}${stepper('Sunday hours', r.payday, 'sun', r.sun)}</div>
+      <div class="hours">${stepper('Overtime hours', r.payday, 'ot', r.ot)}${stepper(S.pay.sundayAtT ? 'Sunday hours' : SUN + ' hours', r.payday, 'sun', r.sun)}</div>
+      ${S.pay.sundayAtT ? '' : howTo('hours', `<b>Overtime hours:</b> add up every line on the payslip paid at time, the ones ending “@ T”. That is RDW, RDW Sunday, Overtime and Overtime Sun, and any of them with an A after it, minus any taken back.<br>
+        <b>${esc(SUN)} hours:</b> only the hours on the ${esc(SUN)} line. Sunday hours paid at time go in Overtime as well.`, 'Which hours go where')}
       <div class="results">
         ${resRow('Basic pay', C.gbp(r.basic))}${r.london ? resRow('London weighting', C.gbp(r.london)) : ''}${r.allow ? resRow('Allowances', C.gbp(r.allow)) : ''}
         ${resRow('Overtime pay', C.gbp(r.otPay))}${resRow(SUN, C.gbp(r.sunPay))}${r.backpay ? resRow('Backpay (estimate)', C.gbp(r.backpay)) : ''}${r.hpaPay ? resRow('EU Holiday Pay' + (S.pay.hpaHistory[String(+r.refYear - 1)] != null && S.pay.hpaHistory[String(+r.refYear - 1)] !== '' ? '' : ' (estimate)'), C.gbp(r.hpaPay)) : ''}${r.sacr ? resRow('Salary sacrifice', '-' + C.gbp(r.sacr)) : ''}
@@ -31,6 +33,12 @@ function payslipCard(r) {
         ${r.actual !== null ? resRow('Projected was', C.gbp(r.projected) + '<small>' + (
           !r.diff ? 'spot on' : C.gbp(Math.abs(r.diff)) + (r.diff > 0 ? ' under the payslip' : ' over the payslip')) + '</small>') : ''}
       </div>
+      ${(() => { const hint = r.actual !== null ? C.payslipHint(S.pay, r) : null;
+        // the likeliest reason for a payslip that is out, said where the difference is
+        return hint ? `<div class="note payhint">That is about the ${C.gbp(hint.amount)} for <b>${esc(hint.name)}</b>. ${hint.stopped
+          ? 'If it has stopped, give it an end date under <b>Every period</b> in the settings below.'
+          : 'If it is still being taken, change its dates under <b>Every period</b> in the settings below.'}</div>`
+          : r.diff !== null && Math.abs(r.diff) >= 1 ? `<div class="note payhint">Check the hours match the payslip.${S.pay.sundayAtT ? '' : ' <b>Which hours go where</b> above says which lines count.'}</div>` : ''; })()}
       <div class="grid2 mt12">${field('Payslip net pay', inp(`pay.actual.${r.payday}`, r.actual, 'number',
         `placeholder="${r.projected.toFixed(2)}"`))}</div>
       ${howTo('payslip', `Your payslip usually turns up a few days before the money does. ${PAY_ONLY

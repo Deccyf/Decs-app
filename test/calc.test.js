@@ -1515,3 +1515,31 @@ test('a month with no earnings typed counts the pay that landed in it; a typed f
   assert.equal(y.rate, 300 / 5600.4, 'the saving rate counts the months with earnings in');
   assert.deepEqual(C.moneyCalc(m, '2026-09-09', OPT).months.map(x => x.has), [false, true, false], 'without the pay figures, only the typed month counts');
 });
+
+/* ------------------------------------------------------- payslip hint -- */
+test('a payslip out by about one after-tax line names that line', () => {
+  const settings = extra => pay(Object.assign({ fixed: [
+    { name: 'Tech scheme', amount: 40.25, treatment: 'After-tax', to: '2026-12-31' },
+    { name: 'Union', amount: 9.5, treatment: 'After-tax' },
+    { name: 'Bike', amount: 30, treatment: 'After-tax', from: '2026-07-01', to: '2026-08-31' }] }, extra));
+  const row = (p, day) => C.payCalc(p, '2026-09-09').rows.find(r => r.payday === day);
+  // the tech scheme stopped early, bar a last few pence, so the payslip is that much more
+  const base = row(settings(), '2026-09-25');
+  let p = settings({ actual: { '2026-09-25': C.r2(base.projected + 40.19) } });
+  assert.deepEqual(C.payslipHint(p, row(p, '2026-09-25')), { name: 'Tech scheme', amount: 40.25, stopped: true });
+  // the bike scheme was meant to end in August and was still taken, so the payslip is less
+  const oct = row(settings(), '2026-10-23');
+  p = settings({ actual: { '2026-10-23': C.r2(oct.projected - 30) } });
+  assert.deepEqual(C.payslipHint(p, row(p, '2026-10-23')), { name: 'Bike', amount: 30, stopped: false });
+  // in the period it ends, only the days after its end date are the difference: 19 of 28
+  p = settings({ actual: { '2026-09-25': C.r2(base.projected - 20.36) } });
+  assert.deepEqual(C.payslipHint(p, row(p, '2026-09-25')), { name: 'Bike', amount: 20.36, stopped: false });
+  // out by something that is no line at all: nothing to say, it is more likely the hours
+  p = settings({ actual: { '2026-09-25': C.r2(base.projected + 17.74) } });
+  assert.equal(C.payslipHint(p, row(p, '2026-09-25')), null);
+  // a few pence out is not worth a hint, and no payslip typed is nothing to compare
+  p = settings({ actual: { '2026-09-25': C.r2(base.projected + 0.4) } });
+  assert.equal(C.payslipHint(p, row(p, '2026-09-25')), null);
+  assert.equal(C.payslipHint(settings(), base), null);
+  assert.equal(C.payslipHint(settings(), null), null);
+});

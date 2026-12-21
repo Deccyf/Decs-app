@@ -2519,7 +2519,35 @@ test('long explanations fold under How this works, shut until asked for', skip, 
   await page.click('details[data-key="how-debts"] summary'); await page.waitForTimeout(150);
   assert.match(await page.$eval('details[data-key="how-debts"] .note', e => e.textContent), /Balances look after themselves/);
   await goTab(page, 'pay'); await page.waitForTimeout(200);
-  assert.deepEqual(await page.$$eval('#view details.how', ds => ds.map(d => d.dataset.key)), ['how-payslip', 'how-hpa', 'how-payset']);
+  assert.deepEqual(await page.$$eval('#view details.how', ds => ds.map(d => d.dataset.key)), ['how-hours', 'how-payslip', 'how-hpa', 'how-payset']);
+});
+
+test('the Pay card says which payslip hours go in which box, and why a payslip is out', skip, async t => {
+  const data = JSON.parse(JSON.stringify(SAMPLE));
+  data.pay.fixed = [{ name: 'Tech scheme', amount: 48.2, treatment: 'After-tax', from: '', to: '' }];
+  const page = await open(t, { on: '2026-09-22', data, tab: 'pay' });
+  const labels = await page.$$eval('#view .hours label', ls => ls.map(l => l.textContent));
+  assert.deepEqual(labels, ['Overtime hours', 'Sunday premium hours'], 'the Sunday box says it is the premium hours');
+  const fold = 'details[data-key="how-hours"]';
+  assert.equal(await page.$eval(`${fold} summary`, e => e.textContent), 'Which hours go where');
+  assert.equal(await page.isVisible(`${fold} .note`), false, 'shut until asked for');
+  await page.click(`${fold} summary`); await page.waitForTimeout(150);
+  assert.match(await page.$eval(`${fold} .note`, e => e.textContent), /ending “@ T”.*RDW, RDW Sunday, Overtime and Overtime Sun/s);
+
+  const box = '[data-set="pay.actual.2026-09-25"]';
+  const projected = +(await page.$eval(box, e => e.placeholder));
+  const type = async v => { await page.fill(box, v.toFixed(2)); await page.dispatchEvent(box, 'change'); await page.waitForTimeout(350); };
+  const hint = () => page.$eval('#view', e => (e.querySelector('.payhint') || { textContent: '' }).textContent.replace(/\s+/g, ' '));
+  assert.equal(await hint(), '', 'nothing to explain before a payslip is typed');
+  // the scheme has finished bar its last 6p: the payslip is £48.14 more, and the card names the line
+  await type(projected + 48.14);
+  assert.match(await hint(), /about the £48\.20 for Tech scheme\. If it has stopped, give it an end date under Every period/);
+  // out by something that is no line: look at the hours
+  await type(projected + 17.74);
+  assert.match(await hint(), /Check the hours match the payslip\. Which hours go where above/);
+  // spot on: nothing to say
+  await type(projected);
+  assert.equal(await hint(), '');
 });
 
 test('Wi-Fi shows each spot against its first test: what it was, and the change', skip, async t => {

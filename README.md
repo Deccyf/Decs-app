@@ -93,9 +93,9 @@ the code's number × 10 + 9 — 12,579 for 1257L, which is what HMRC's own table
 use — and the app does not work the £100k taper out, because payroll does not
 either, so it says when the code on file has clearly not been updated.
 
-The sums were checked line by line against six real payslips, and these are
-the rules that make them come out to the penny — each one was a penny or
-forty out before:
+The sums were checked line by line against real payslips from April to
+December, and these are the rules that make them come out to the penny — each
+one was a penny or forty out before:
 
 - **Basic pay is four weekly rates.** Payroll holds a weekly rate, to the
   penny, over 313/6 weeks in the year (the "52.1667", which is taken as the
@@ -164,6 +164,12 @@ it so the two can be compared, and `totals.diff` says how far the projection has
 run from the payslips across the year. It works for a pay day that has not
 happened yet, which is the point: the payslip turns up first. `payslipLead` is
 how many days early, and `needsPayslip` is the one pay day worth asking about.
+When a typed payslip is out by about one after-tax line, `payslipHint` names it:
+a scheme that has finished but is still on the list, or one still taken after
+its end date. After-tax lines come off pound for pound, so the difference is the
+line itself, give or take a last few pence. Anything else is more likely the
+hours, and the card says to check those, with a fold saying which payslip lines
+go in which box.
 
 **The cash flow.** `runway` answers one question: what is genuinely free to
 spend before the next pay day. The bank balance is typed with the date it was

@@ -40,7 +40,7 @@ const sel = (path, val, opts) => {
 const bar = (p, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, Math.round((p || 0) * 100)))}%"></i></div>`;
 /* A long explanation, folded: the screen says what something does in a line,
    and the why is a tap away. Open or shut, it stays as left while the app is open. */
-const howTo = (key, inner) => `<details class="how" data-key="how-${key}"${ui.open['how-' + key] ? ' open' : ''}><summary>How this works</summary><div class="note">${inner}</div></details>`;
+const howTo = (key, inner, label = 'How this works') => `<details class="how" data-key="how-${key}"${ui.open['how-' + key] ? ' open' : ''}><summary>${esc(label)}</summary><div class="note">${inner}</div></details>`;
 const detailsBlock = (key, title, inner) => `<details data-key="${key}"${ui.open[key] ? ' open' : ''}><summary>${esc(title)}</summary>${inner}</details>`;
 const segment = (act, val, opts) => `<div class="seg" role="group">${opts.map(o =>
   `<button data-act="${act}" data-v="${esc(o.v)}" aria-pressed="${o.v === val}">${esc(o.l)}</button>`).join('')}</div>`;
